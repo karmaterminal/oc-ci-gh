@@ -5,7 +5,9 @@ import { zstdDecompressSync } from "node:zlib";
 import { configureAiTransportHost, getAiTransportHost } from "@openclaw/ai";
 import {
   admitModelRequestBody,
+  modelRequestBodyState,
   prepareModelRequestBody,
+  serializeModelRequestBody,
 } from "@openclaw/ai/internal/model-request-body";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SUMMARIZATION_SYSTEM_PROMPT } from "../../../packages/agent-core/src/harness/compaction/summarization-prompts.js";
@@ -717,6 +719,44 @@ describe.skipIf(process.platform === "win32")("provider request check on the sen
       expect(sent[0]!.labels).toEqual({ fixture: "harmless" });
       expect(JSON.stringify(sent[0]!.systemInstruction)).toContain(SENTINEL);
       expect(receipts.at(-1)).toMatchObject({ result: "final-payload-verified", site: api });
+    },
+  );
+
+  it.each([false, true])(
+    "applies a transport's finalizer before it checks the bytes (host encoder: %s)",
+    async (hostEncoder) => {
+      const { prompt, spans } = await renderMain();
+      const model = modelFor("openai-responses");
+      const bodies: string[] = [];
+      // Google's managed route and tool-less completions edit the request as it is encoded.
+      const transport: StreamFn = async (routed, _context, options) => {
+        const request = { model: routed.id, instructions: prompt, input: [] };
+        await options?.onPayload?.(request, routed);
+        const sendEdited = async (edit: Record<string, unknown>) => {
+          const encodeBody = prepareModelRequestBody(options, (payload) =>
+            Object.assign({}, payload, edit),
+          );
+          bodies.push(Buffer.from((await encodeBody(request)).body).toString("utf8"));
+        };
+        await sendEdited({ store: false });
+        await sendEdited({ instructions: "Altered instructions." });
+        throw new Error("unreachable");
+      };
+      const options = { apiKey: "synthetic-key" };
+      if (hostEncoder) {
+        modelRequestBodyState(options).encode = async (payload, finalizePayload) =>
+          serializeModelRequestBody(finalizePayload ? finalizePayload(payload) : payload);
+      }
+      const checked = wrapStreamFnWithSovereignRequestCheck(transport, {
+        sessionAgentId: "main",
+        sovereignSpans: () => spans,
+      });
+      await expect(
+        checked(model, { systemPrompt: prompt, messages: [] }, options),
+      ).rejects.toMatchObject({ code: "transform_altered", details: { site: "provider_request" } });
+      expect(bodies.map((body) => JSON.parse(body))).toEqual([
+        { model: model.id, instructions: prompt, input: [], store: false },
+      ]);
     },
   );
 

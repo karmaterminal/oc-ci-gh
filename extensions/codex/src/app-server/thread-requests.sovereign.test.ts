@@ -135,15 +135,29 @@ describe.skipIf(process.platform === "win32")("Codex route: sovereign prompt tex
         agents: { ...config.agents, defaults: { continuation: { enabled: true } } },
       },
     };
-    const start = await buildThreadStartParams(params, {
+    const withContinueWork = {
       ...options(),
+      dynamicTools: [
+        {
+          type: "function" as const,
+          name: "continue_work",
+          description: "Ask for a later turn here.",
+          inputSchema: { type: "object" },
+        },
+      ],
+    };
+    const start = await buildThreadStartParams(params, {
+      ...withContinueWork,
       cwd: "/repo",
-      dynamicTools: [],
     });
-    const resume = await buildThreadResumeParams(params, { ...options(), threadId: "thread-1" });
+    const resume = await buildThreadResumeParams(params, {
+      ...withContinueWork,
+      threadId: "thread-1",
+    });
     const base = start.baseInstructions ?? "";
     expect(base.split("\n")[0]).toBe(BODIES["identity-section.md"]);
-    expect(base).toContain("## Continuation & Delegation\n### How you wake");
+    expect(base).toContain("## Continuation & Delegation");
+    expect(base).toContain("Ask for another turn with `continue_work` while you finish this one");
     expect(base).not.toContain(CONTINUATION_BODY);
     expect(resume.baseInstructions).toBe(base);
     for (const [site, request] of [

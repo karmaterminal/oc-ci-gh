@@ -137,8 +137,8 @@ const configuredParams: AgentSystemPromptParams = {
 };
 
 // A config with no `sovereignPrompts` key, rendered through the two production chokepoints.
-// These bytes were recorded at cont-v9 56ecbf6e, before the #1001 re-port: with the key
-// absent, the ported builders must render them unchanged.
+// These bytes come from a build without sovereign prompts: with the key absent, the builders
+// must render them unchanged.
 const chokepointConfig = {
   agents: { entries: { main: { agentDir: "/openclaw-inventory/agents/main" } } },
 } as OpenClawConfig;

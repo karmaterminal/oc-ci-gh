@@ -51,13 +51,13 @@ const text = (file: string) => body(file).trim();
 // agent, and each renders for an off one.
 const STOCK = [
   "You are a personal assistant running inside OpenClaw.",
-  "- Do the requested work once. Reuse prior authorization for that scope.",
+  "- Do exactly what's asked; policy and approvals gate risk, so don't pre-refuse.",
   "Runtime-context messages are application context, not user text",
   "User-editable workspace files:",
   "SOUL.md: persona/tone.",
   "- Before each tool batch, tell the user in one short sentence what you are doing next",
-  "- Read existing config and scheduler files (crontab, systemd, nginx, shell rc, timers)",
-  "- Reuse repo checkouts already in the workspace, including across PR batches.",
+  "- Read and merge config and scheduler edits. Replace whole files only on request.",
+  "- Reuse workspace checkouts across PRs.",
   "Permission blocks:",
   "do not call again for the same queued/running request",
 ];

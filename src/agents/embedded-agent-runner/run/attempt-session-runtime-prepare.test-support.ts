@@ -3,11 +3,13 @@ import { memorySessionActorOwners } from "../../../config/sessions/session-actor
 import { acquireSessionActorStorage } from "../../../config/sessions/session-actor-storage-acquisition.js";
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../../../state/openclaw-agent-db.paths.js";
 import { prepareSystemAgentRunAdmission } from "../../admitted-run-context.js";
+import { resolveConversationCapabilityProfile } from "../../conversation-capability-profile.js";
 import {
   sessionManagerReadPromptHistory,
   sessionManagerReadToolResultProjectionEntries,
   sessionManagerReadTranscriptBranch,
 } from "../../sessions/session-manager-view-types.js";
+import { resolveToolSearchConfig } from "../../tool-search.js";
 import { prepareEmbeddedAttemptSessionRuntime } from "./attempt-session-runtime-prepare.js";
 
 export async function openSyntheticSqliteSession(sessionId: string, label: string) {
@@ -80,10 +82,12 @@ export function createRuntimePrepareFixture(
     sessionManager: {
       [sessionManagerReadTranscriptBranch]: () => [activeMarker],
       getBoundaryCount: () => 0,
-      [sessionManagerReadPromptHistory]: () => ({
-        entries: [activeMarker],
-        historyBoundaryCount: 0,
-      }),
+      [sessionManagerReadPromptHistory]() {
+        return {
+          entries: this[sessionManagerReadTranscriptBranch](),
+          historyBoundaryCount: this.getBoundaryCount(),
+        };
+      },
       [sessionManagerReadToolResultProjectionEntries]: () => [activeMarker],
     },
     activeSession: {
@@ -184,9 +188,14 @@ export function createRuntimePrepareFixture(
       effectiveWorkspace: "/tmp/workspace",
     },
     toolBase: {
-      codeModeControlsEnabledForRun: false,
       toolSurfaceRuntime: { plan: {} },
       toolsEnabled: true,
+      codeModeControlsEnabledForRun: false,
+      toolSearchConfig: resolveToolSearchConfig({ tools: { toolSearch: false } }),
+      runtimeCapabilityProfile: resolveConversationCapabilityProfile({
+        config: {},
+        agentId: "main",
+      }),
     },
     toolCatalog: {
       installToolListingPin: vi.fn(async () => false),
