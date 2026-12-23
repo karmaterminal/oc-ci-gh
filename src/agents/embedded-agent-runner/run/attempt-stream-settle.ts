@@ -22,14 +22,8 @@ import {
 } from "../../../shared/tool-grant.js";
 import { resolveAdmittedRunActiveAssertion } from "../../admitted-run-context.js";
 import type { AgentRunAttemptFailureSource } from "../../agent-run-terminal-outcome.js";
-<<<<<<< ours
 import { OPENCLAW_AGENT_RUNTIME_ID } from "../../agent-runtime-id.js";
 import { projectAudioUploads, transcribeAudioUploads } from "../../audio-upload-fallback.js";
-import type { NativeWebSearchToolPolicyParams } from "../../codex-native-web-search-core.js";
-||||||| base
-import type { NativeWebSearchToolPolicyParams } from "../../codex-native-web-search-core.js";
-=======
->>>>>>> theirs
 import type { subscribeEmbeddedAgentSession } from "../../embedded-agent-subscribe.js";
 import { AgentHarnessPreflightError } from "../../harness/errors.js";
 import { resolveImageSanitizationLimits } from "../../image-sanitization.js";
@@ -41,16 +35,8 @@ import { recordingMatchesAttempt, resolveAttemptProviderInput } from "../../mode
 import { wrapStreamFnTextTransforms } from "../../plugin-text-transforms.js";
 import { registerProviderStreamForModel } from "../../provider-stream.js";
 import { resolveModelCallUrgency } from "../../run-trigger.js";
-<<<<<<< ours
-import type { SandboxContext } from "../../sandbox/types.js";
 import { agentSessionDeferredToolNames } from "../../sessions/agent-session-types.js";
-import type { AgentSession, SessionManager, SettingsManager } from "../../sessions/index.js";
-||||||| base
-import type { SandboxContext } from "../../sandbox/types.js";
-import type { AgentSession, SessionManager, SettingsManager } from "../../sessions/index.js";
-=======
 import type { AgentSession, SessionManager } from "../../sessions/index.js";
->>>>>>> theirs
 import { withSessionManagerAppend } from "../../sessions/session-manager-append-admission.js";
 import { sessionManagerReadTranscriptBranch } from "../../sessions/session-manager-view-types.js";
 import { wrapStreamFnWithSovereignRequestCheck } from "../../sovereign-prompts/provider-request.js";
@@ -381,60 +367,7 @@ export async function settleEmbeddedAttemptStream(input: {
   };
 }
 
-<<<<<<< ours
-export async function prepareEmbeddedAttemptTransport(input: {
-  assertCronRootCurrent?: () => void;
-  attempt: EmbeddedRunAttemptParams;
-  session: AgentSession;
-  settingsManager: SettingsManager;
-  providerThinkingLevel: ProviderThinkLevel | undefined;
-  onCurrentTurnImageFailure?: (count: number) => void;
-  sessionAgentId: string;
-  workspaceDir: string;
-  workspaceOnly: boolean;
-  agentDir: string;
-  abortSignal: AbortSignal;
-  getProviderRuntimeHandle: () => ProviderRuntimePluginHandle;
-  sandboxSessionKey: string;
-  sandbox?: SandboxContext | null;
-  codeModeControlsEnabled: boolean;
-  preparedRequesterPolicy: NativeWebSearchToolPolicyParams["preparedRequesterPolicy"];
-  getDeferredToolEntries?: () => readonly { name: string }[] | undefined;
-  providerPromptState: {
-    state: ProviderPromptState;
-    effectiveContextTokenBudget: number;
-    recordEvent?: (type: string, data?: Record<string, unknown>) => void;
-  };
-}) {
-||||||| base
-export async function prepareEmbeddedAttemptTransport(input: {
-  assertCronRootCurrent?: () => void;
-  attempt: EmbeddedRunAttemptParams;
-  session: AgentSession;
-  settingsManager: SettingsManager;
-  providerThinkingLevel: ProviderThinkLevel | undefined;
-  onCurrentTurnImageFailure?: (count: number) => void;
-  sessionAgentId: string;
-  workspaceDir: string;
-  workspaceOnly: boolean;
-  agentDir: string;
-  abortSignal: AbortSignal;
-  getProviderRuntimeHandle: () => ProviderRuntimePluginHandle;
-  sandboxSessionKey: string;
-  sandbox?: SandboxContext | null;
-  codeModeControlsEnabled: boolean;
-  preparedRequesterPolicy: NativeWebSearchToolPolicyParams["preparedRequesterPolicy"];
-  /** Hidden catalog entries that a direct call hydrates in this run. */
-  getDeferredToolEntries?: () => readonly { name: string }[] | undefined;
-  providerPromptState: {
-    state: ProviderPromptState;
-    effectiveContextTokenBudget: number;
-    recordEvent?: (type: string, data?: Record<string, unknown>) => void;
-  };
-}) {
-=======
 export async function prepareEmbeddedAttemptTransport(input: EmbeddedAttemptTransportInput) {
->>>>>>> theirs
   const attempt = input.attempt;
   const session = input.session;
   const assertAdmittedCurrent = resolveAdmittedRunActiveAssertion(
@@ -694,16 +627,8 @@ export async function prepareEmbeddedAttemptTransport(input: EmbeddedAttemptTran
       boundaryStreamFn(model, context, providerOptions),
     );
   };
-<<<<<<< ours
-||||||| base
-  // Install inside provider/config wrappers so their full onPayload chain runs
-  // before admission hashes the request body that the built-in transport sends.
-=======
   // Innermost of the host wrappers: hooks, provider and config wrappers all edit first.
   session.agent.streamFn = wrapStreamFnWithSovereignRequestCheck(session.agent.streamFn, input);
-  // Install inside provider/config wrappers so their full onPayload chain runs
-  // before admission hashes the request body that the built-in transport sends.
->>>>>>> theirs
   const sessionFork = attempt.sessionForkRequest;
   const settledRequest =
     attempt.operation === "settled-tool-finalization" ? readSettledTurnRequest(attempt) : undefined;
