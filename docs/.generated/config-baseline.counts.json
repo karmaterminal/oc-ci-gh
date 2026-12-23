@@ -1,15 +1,5 @@
 {
-<<<<<<< ours
   "core": 2736,
   "channel": 4024,
   "plugin": 5671
-||||||| base
-  "core": 2708,
-  "channel": 4017,
-  "plugin": 5667
-=======
-  "core": 2710,
-  "channel": 4017,
-  "plugin": 5667
->>>>>>> theirs
 }

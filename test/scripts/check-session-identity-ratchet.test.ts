@@ -1,12 +1,6 @@
 import { execFileSync } from "node:child_process";
-<<<<<<< ours
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-||||||| base
-import { afterEach, expect, it, vi } from "vitest";
-=======
 import fs from "node:fs";
-import { afterEach, expect, it, vi } from "vitest";
->>>>>>> theirs
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { countSessionIdentityPins, main } from "../../scripts/check-session-identity-ratchet.mts";
 import { useAutoCleanupTempDirTracker } from "../helpers/temp-dir.js";
 import { createNestedGitEnv } from "../helpers/temp-repo.js";
