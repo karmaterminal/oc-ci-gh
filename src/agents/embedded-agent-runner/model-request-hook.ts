@@ -11,17 +11,11 @@ import { getGlobalHookRunner } from "../../plugins/hook-runner-global.js";
 import type { PluginHookAgentContext } from "../../plugins/hook-types.js";
 import { AgentHarnessModelRequestPolicyError } from "../harness/errors.js";
 import type { StreamFn } from "../runtime/index.js";
-<<<<<<< ours
 import {
   checkpointSummaryRequest,
   wrapStreamFnWithProviderPromptState,
 } from "./provider-prompt-state.js";
-||||||| base
-import { wrapStreamFnWithProviderPromptState } from "./provider-prompt-state.js";
-=======
 import { assertSovereignPromptNotReplaced } from "../sovereign-prompts/runtime.js";
-import { wrapStreamFnWithProviderPromptState } from "./provider-prompt-state.js";
->>>>>>> theirs
 import { buildEmbeddedAgentHookContext } from "./run/agent-hook-context.js";
 import type { EmbeddedRunAttemptParams } from "./run/types.js";
 
@@ -94,16 +88,10 @@ function createModelRequestTransformer(
     if (!hooks?.hasHooks("before_model_request")) {
       return payload;
     }
-<<<<<<< ours
-||||||| base
-    // Snapshot before dispatch: handlers receive the payload by reference and may mutate it.
-=======
     // Handlers receive the final payload by reference, so a sovereign prompt agent's text would
     // reach them unredacted and editable. No verified safe adapter exists yet, so the request
     // refuses before any handler runs (openclaw#1321).
     assertSovereignPromptNotReplaced(config, hookContext.agentId, "before_model_request");
-    // Snapshot before dispatch: handlers receive the payload by reference and may mutate it.
->>>>>>> theirs
     const admitted = readProtectedFields(payload);
     const contextSpans = collectContextSpans(context.messages);
     const result = await hooks.runBeforeModelRequest(

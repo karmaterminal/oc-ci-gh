@@ -313,7 +313,10 @@ export async function prepareEmbeddedAttemptPromptAssembly(input: {
     effectivePrompt = `${effectivePrompt}\n\n${promptBuildAppendContext}`;
   }
   const legacySystemPrompt = normalizeOptionalString(hookResult?.systemPrompt) ?? "";
-<<<<<<< ours
+  if (legacySystemPrompt) {
+    // Before any send, trajectory write or hook echo; prepend and append stay allowed.
+    assertSovereignPromptNotReplaced(attempt.config, input.sessionAgentId, "before_prompt_build");
+  }
   const { prependSystemContext, appendSystemContext } = hookResult ?? {};
   const model = input.runtimeModel;
   const compose = (prompt: string) => {
@@ -336,15 +339,6 @@ export async function prepareEmbeddedAttemptPromptAssembly(input: {
   };
   if (input.pinnedSystemPrompt === undefined) {
     input.registerSystemPromptTransform?.(compose, { replacesBase: Boolean(legacySystemPrompt) });
-||||||| base
-  if (legacySystemPrompt) {
-    setSystemPrompt(legacySystemPrompt);
-=======
-  if (legacySystemPrompt) {
-    // Before any send, trajectory write or hook echo; prepend and append stay allowed.
-    assertSovereignPromptNotReplaced(attempt.config, input.sessionAgentId, "before_prompt_build");
-    setSystemPrompt(legacySystemPrompt);
->>>>>>> theirs
   }
   const composedSystemPrompt =
     input.pinnedSystemPrompt ??

@@ -37,20 +37,12 @@ import { formatParticipationAccessNote } from "../../participation-ceiling.js";
 import { prepareProjectMemoryBootstrap } from "../../project-memory-bootstrap.js";
 import { resolveAgentPromptSurfaceForSessionKey } from "../../prompt-surface.js";
 import { resolveAgentRuntimePrompt } from "../../runtime-prompt.js";
-<<<<<<< ours
+import { resolveSovereignPromptSnapshot } from "../../sovereign-prompts/runtime.js";
 import { withSubagentStandingInstructions } from "../../subagents/spawn/subagent-session-instructions.js";
 import {
   callableAgentToolNames,
   type buildConfiguredAgentSystemPrompt,
 } from "../../system-prompt-config.js";
-||||||| base
-import { buildSubagentStandingInstructions } from "../../subagents/spawn/subagent-system-prompt.js";
-import type { buildConfiguredAgentSystemPrompt } from "../../system-prompt-config.js";
-=======
-import { resolveSovereignPromptSnapshot } from "../../sovereign-prompts/runtime.js";
-import { buildSubagentStandingInstructions } from "../../subagents/spawn/subagent-system-prompt.js";
-import type { buildConfiguredAgentSystemPrompt } from "../../system-prompt-config.js";
->>>>>>> theirs
 import { stripSubagentLaunchPolicy } from "../../system-prompt-continuation.js";
 import { buildSystemPromptReport, measureSystemPromptText } from "../../system-prompt-report.js";
 import { toolPolicyRestrictsTools } from "../../tool-policy.js";
@@ -583,7 +575,7 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
     systemPromptReport,
     projectMemoryBudget,
     systemPromptText: attemptSystemPrompt.systemPrompt,
-<<<<<<< ours
+    sovereignSpans: () => appliedSovereignSpans,
     get promptCapabilityToolNames() {
       return readPromptCapabilities();
     },
@@ -623,12 +615,6 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
         }
       }
     },
-||||||| base
-    // Current run facts belong beside their turn, not ahead of all prior history.
-=======
-    sovereignSpans: () => appliedSovereignSpans,
-    // Current run facts belong beside their turn, not ahead of all prior history.
->>>>>>> theirs
     get runtimeContextFragments(): RuntimeContextFragment[] {
       const cacheReadFork =
         attempt.sessionForkRequest?.cachedReply === true ||
@@ -736,14 +722,10 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
             (prompt, transform) => transform(prompt),
             nextSystemPrompt.systemPrompt,
           );
-<<<<<<< ours
           const systemPrompt = permissionNotice ? `${composed}\n\n${permissionNotice}` : composed;
           reportInputs.systemPrompt = systemPrompt.trim();
           reportInputs.skillsPrompt = nextSystemPrompt.skillsPrompt;
-||||||| base
-=======
           appliedSovereignSpans = nextSystemPrompt.sovereignSpans;
->>>>>>> theirs
           Object.assign(
             systemPromptReport,
             buildSystemPromptReport({
