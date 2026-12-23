@@ -655,12 +655,7 @@ describe.skipIf(process.platform === "win32")("Codex route: sovereign handoff ch
         activeFlags: [],
       });
 
-      // A busy thread is waited for until the startup budget's deadline (#1575); this one is
-      // already spent, so the refusal is the one the wait ends in.
-      const error = await start(client, input, {
-        ...userHome(),
-        busyThreadWaitDeadlineAt: Date.now(),
-      }).catch((cause: unknown) => cause);
+      const error = await start(client, input, userHome()).catch((cause: unknown) => cause);
 
       expect(error).toMatchObject({ name: "CodexAdoptedThreadActiveError" });
       expect(methods(request)).toEqual([...PREFLIGHT, "thread/read"]);

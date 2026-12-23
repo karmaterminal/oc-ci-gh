@@ -11,11 +11,11 @@ import { getGlobalHookRunner } from "../../plugins/hook-runner-global.js";
 import type { PluginHookAgentContext } from "../../plugins/hook-types.js";
 import { AgentHarnessModelRequestPolicyError } from "../harness/errors.js";
 import type { StreamFn } from "../runtime/index.js";
+import { assertSovereignPromptNotReplaced } from "../sovereign-prompts/runtime.js";
 import {
   checkpointSummaryRequest,
   wrapStreamFnWithProviderPromptState,
 } from "./provider-prompt-state.js";
-import { assertSovereignPromptNotReplaced } from "../sovereign-prompts/runtime.js";
 import { buildEmbeddedAgentHookContext } from "./run/agent-hook-context.js";
 import type { EmbeddedRunAttemptParams } from "./run/types.js";
 
@@ -139,8 +139,9 @@ export function wrapStreamFnWithModelRequestGate(
 export function gateBackgroundCompletion<T>(
   complete: (...args: Parameters<StreamFn>) => Promise<T>,
   hookContext: PluginHookAgentContext,
+  config: OpenClawConfig | undefined,
 ): typeof complete {
-  const transform = createModelRequestTransformer(hookContext, "background");
+  const transform = createModelRequestTransformer(hookContext, "background", config);
   let refusal: AgentHarnessModelRequestPolicyError | undefined;
   const gated = wrapStreamFnWithProviderPromptState({
     streamFn: complete,

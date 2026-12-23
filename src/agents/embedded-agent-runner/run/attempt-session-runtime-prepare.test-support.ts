@@ -4,6 +4,7 @@ import { acquireSessionActorStorage } from "../../../config/sessions/session-act
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../../../state/openclaw-agent-db.paths.js";
 import { prepareSystemAgentRunAdmission } from "../../admitted-run-context.js";
 import {
+  sessionManagerReadPromptHistory,
   sessionManagerReadToolResultProjectionEntries,
   sessionManagerReadTranscriptBranch,
 } from "../../sessions/session-manager-view-types.js";
@@ -79,6 +80,10 @@ export function createRuntimePrepareFixture(
     sessionManager: {
       [sessionManagerReadTranscriptBranch]: () => [activeMarker],
       getBoundaryCount: () => 0,
+      [sessionManagerReadPromptHistory]: () => ({
+        entries: [activeMarker],
+        historyBoundaryCount: 0,
+      }),
       [sessionManagerReadToolResultProjectionEntries]: () => [activeMarker],
     },
     activeSession: {
@@ -90,7 +95,6 @@ export function createRuntimePrepareFixture(
     buildAbortSettlePromise: vi.fn(() => null),
     contextGuards: { remove: vi.fn() },
     trajectoryRecorder: { kind: "trajectory", recordEvent: vi.fn() },
-    transcriptPolicy: { repairToolUseResultPairing: true, inHistorySystemUpdates: false },
     getUserTranscriptContexts: vi.fn(() => []),
     onSessionYieldReady: vi.fn(() => order.push("own-yield")),
     externalAbortController: {
@@ -114,7 +118,6 @@ export function createRuntimePrepareFixture(
       isOpenAIResponsesApi: true,
       preparedUserTurnMessage: { role: "user", content: "hello" },
       sessionManager: f.sessionManager,
-      transcriptPolicy: f.transcriptPolicy,
       userMessageBoundary: {
         getUserTranscriptContexts: f.getUserTranscriptContexts,
         preparedUserTurnMessage: { role: "user", content: "hello" },
@@ -180,7 +183,11 @@ export function createRuntimePrepareFixture(
       sessionAgentId: "main",
       effectiveWorkspace: "/tmp/workspace",
     },
-    toolBase: { codeModeControlsEnabledForRun: false },
+    toolBase: {
+      codeModeControlsEnabledForRun: false,
+      toolSurfaceRuntime: { plan: {} },
+      toolsEnabled: true,
+    },
     toolCatalog: {
       installToolListingPin: vi.fn(async () => false),
       effectiveTools: [],

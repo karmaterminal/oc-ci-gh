@@ -1,6 +1,4 @@
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
 import { isDirectRunUrl } from "./lib/direct-run.mjs";
 import {
   loadRatchetReference,
@@ -107,43 +105,6 @@ const STAGE_B_CONTINUATION_ALLOWANCES = new Map<string, number>([
   ["src/infra/system-event-managed-delivery.ts", 9],
 ]);
 
-<<<<<<< ours
-export function countSessionIdentityPins(line: string, filePath?: string) {
-  if (
-    filePath === "src/logging/logger-file-transport.ts" &&
-    line.trim() === 'throw new Error("File log changed before its replacement");'
-  ) {
-    return 0;
-  }
-  if (
-    (filePath === "extensions/knowledge/recovery-api.ts" &&
-      line.trim() === "after.generation === before.generation + 1 &&") ||
-    (filePath === "src/gateway/openclaw-id/upgrade-switch.ts" &&
-      line.trim() === "plan.binding.generation !== generation ||")
-  ) {
-    return 0;
-  }
-  if (
-    filePath === "src/update/cli.ts" &&
-    line.trim() === 'if (!rollback && trial?.runId === runId && trial.phase === "rolled-back") {'
-  ) {
-    return 0;
-  }
-  if (
-    filePath === "src/agents/cli-output-records.ts" &&
-    [
-      "const sameRun = !runId || !task?.runId || runId === task.runId;",
-      "? receipt.runId === originRunId",
-    ].includes(line.trim())
-  ) {
-    return 0;
-  }
-||||||| base
-/** Counts each pin name, id compare and inference refusal on one line. */
-export function countSessionIdentityPins(line: string) {
-  // Type and presence checks do not compare identities. Remove only their
-  // operator so adjacent real comparisons and explicit pin names still count.
-=======
 // Fork-only (karmaterminal): 🌊's #1001 O3 ruling (room, 2026-12-01 10:43Z). Exactly two sovereign
 // prompt checks compare generation ids (GENERATION_ID strings read from CURRENT and MANIFEST.json),
 // not session identity. Each is fingerprinted by its file, its enclosing function, its exact line
@@ -215,15 +176,41 @@ export function countExceptedSessionIdentityPins(filePath: string, source: strin
         nearestCodeLine(lines, index, 1) === exception.after &&
         enclosingFunction(lines, index) === exception.within,
     );
-    return sum + (matches.length === 1 ? countSessionIdentityPins(exception.line) : 0);
+    return sum + (matches.length === 1 ? countSessionIdentityPins(exception.line, filePath) : 0);
   }, 0);
 }
 
 /** Counts each pin name, id compare and inference refusal on one line. */
-export function countSessionIdentityPins(line: string) {
-  // Type and presence checks do not compare identities. Remove only their
-  // operator so adjacent real comparisons and explicit pin names still count.
->>>>>>> theirs
+export function countSessionIdentityPins(line: string, filePath?: string) {
+  if (
+    filePath === "src/logging/logger-file-transport.ts" &&
+    line.trim() === 'throw new Error("File log changed before its replacement");'
+  ) {
+    return 0;
+  }
+  if (
+    (filePath === "extensions/knowledge/recovery-api.ts" &&
+      line.trim() === "after.generation === before.generation + 1 &&") ||
+    (filePath === "src/gateway/openclaw-id/upgrade-switch.ts" &&
+      line.trim() === "plan.binding.generation !== generation ||")
+  ) {
+    return 0;
+  }
+  if (
+    filePath === "src/update/cli.ts" &&
+    line.trim() === 'if (!rollback && trial?.runId === runId && trial.phase === "rolled-back") {'
+  ) {
+    return 0;
+  }
+  if (
+    filePath === "src/agents/cli-output-records.ts" &&
+    [
+      "const sameRun = !runId || !task?.runId || runId === task.runId;",
+      "? receipt.runId === originRunId",
+    ].includes(line.trim())
+  ) {
+    return 0;
+  }
   const comparisons = line
     .replace(TYPEOF_COMPARISON, "$1 $2")
     .replace(
@@ -233,21 +220,13 @@ export function countSessionIdentityPins(line: string) {
   return PATTERNS.reduce((sum, pattern) => sum + (comparisons.match(pattern)?.length ?? 0), 0);
 }
 
-<<<<<<< ours
 function countSource(source: string, filePath: string) {
   const checked =
     filePath === CRABBOX_RUNTIME ? `\n${source}\n`.replace(CRABBOX_SESSION_OWNER, "\n") : source;
-  return checked
+  const pins = checked
     .split("\n")
     .reduce((sum, line) => sum + countSessionIdentityPins(line, filePath), 0);
-||||||| base
-function countSource(source: string) {
-  return source.split("\n").reduce((sum, line) => sum + countSessionIdentityPins(line), 0);
-=======
-function countSource(source: string, filePath: string) {
-  const pins = source.split("\n").reduce((sum, line) => sum + countSessionIdentityPins(line), 0);
   return pins - countExceptedSessionIdentityPins(filePath, source);
->>>>>>> theirs
 }
 
 function collectCurrent(root: string, staged: boolean) {
@@ -285,7 +264,6 @@ function collectCurrent(root: string, staged: boolean) {
       counts.set(file, (counts.get(file) ?? 0) + found);
     }
   }
-<<<<<<< ours
   if (counts.has(CRABBOX_RUNTIME)) {
     const count = loadRatchetSnapshot(root, CRABBOX_RUNTIME, staged, (source) =>
       countSource(source, CRABBOX_RUNTIME),
@@ -296,24 +274,18 @@ function collectCurrent(root: string, staged: boolean) {
       counts.delete(CRABBOX_RUNTIME);
     }
   }
-||||||| base
-=======
   // Exceptions need each line's context, which grep rows lack: recount those files whole.
   for (const file of new Set(SESSION_IDENTITY_PIN_EXCEPTIONS.map((entry) => entry.file))) {
     if (!counts.has(file)) {
       continue;
     }
-    const source = staged
-      ? execFileSync("git", ["show", `:${file}`], { cwd: root, encoding: "utf8" })
-      : fs.readFileSync(path.join(root, file), "utf8");
-    const remaining = countSource(source, file);
-    if (remaining > 0) {
-      counts.set(file, remaining);
+    const count = loadRatchetSnapshot(root, file, staged, (source) => countSource(source, file));
+    if (count > 0) {
+      counts.set(file, count);
     } else {
       counts.delete(file);
     }
   }
->>>>>>> theirs
   return counts;
 }
 
@@ -331,28 +303,7 @@ export function main(root = process.cwd(), argv = process.argv.slice(2)) {
     countAtRef: (ref, filePath) =>
       OWNER.test(filePath)
         ? 0
-<<<<<<< ours
         : (loadRatchetReference(root, ref, filePath, (text) => countSource(text, filePath)) ?? 0),
-||||||| base
-        : countSource(
-            execFileSync("git", ["show", `${ref}:${filePath}`], {
-              cwd: root,
-              encoding: "utf8",
-              maxBuffer: 256 * 1024 * 1024,
-              stdio: ["ignore", "pipe", "ignore"],
-            }),
-          ),
-=======
-        : countSource(
-            execFileSync("git", ["show", `${ref}:${filePath}`], {
-              cwd: root,
-              encoding: "utf8",
-              maxBuffer: 256 * 1024 * 1024,
-              stdio: ["ignore", "pipe", "ignore"],
-            }),
-            filePath,
-          ),
->>>>>>> theirs
     messages: {
       increaseTitle: "Session identity pins exceed the per-file allowlist:",
       expansionTitle: "The session identity allowlist may only shrink:",

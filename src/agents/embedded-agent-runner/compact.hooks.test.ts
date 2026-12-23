@@ -46,12 +46,12 @@ import { createResourceLoader } from "../sessions/agent-session-loop-resource-lo
 import { checkpointText } from "../sessions/compaction/checkpoint.test-support.js";
 import { SessionManager } from "../sessions/session-manager.js";
 import { SettingsManager } from "../sessions/settings-manager.js";
-import { createStubTool } from "../test-helpers/agent-tool-stubs.js";
 import { resetSovereignPromptRuntimeForTests } from "../sovereign-prompts/runtime.js";
 import {
   sovereignAgentsConfig,
   writeAgentGeneration,
 } from "../sovereign-prompts/sovereign-fixture.test-support.js";
+import { createStubTool } from "../test-helpers/agent-tool-stubs.js";
 import {
   expectCall,
   expectRecordFields,

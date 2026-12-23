@@ -236,7 +236,7 @@ export function buildSystemPromptReport(params: {
     bootstrapTotalMaxChars: params.bootstrapTotalMaxChars,
     ...(params.bootstrapTruncation ? { bootstrapTruncation: params.bootstrapTruncation } : {}),
     sandbox: params.sandbox,
-      ...(params.sovereign ? { sovereign: params.sovereign } : {}),
+    ...(params.sovereign ? { sovereign: params.sovereign } : {}),
     systemPrompt: measured.systemPrompt,
     ...(params.currentTurn ? { currentTurn: params.currentTurn } : {}),
     injectedWorkspaceFiles: params.injectedWorkspaceFiles,
