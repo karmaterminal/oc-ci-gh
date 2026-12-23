@@ -19,7 +19,7 @@ export function redactCaptureText(
 ): string {
   // Sovereign prompt text leaves as its marker before secret redaction (openclaw#1321).
   const registered = redactRegisteredSecretValues(
-    redactSovereignText(value),
+    redactSovereignText(value, truncated),
     () => REDACTED_CAPTURE_HEADER_VALUE,
   );
   return redactHeaderValues ? redactHeaderValues(registered, truncated) : registered;

@@ -54,10 +54,16 @@ export function registerSovereignRenderedInstance(text: string, slot: string): v
   state.ordered = undefined;
 }
 
-/** Replaces every registered instance in `text` with its marker. */
-export function redactSovereignText(text: string): string;
-export function redactSovereignText(text: string | undefined): string | undefined;
-export function redactSovereignText(text: string | undefined): string | undefined {
+/**
+ * Replaces every registered instance in `text` with its marker. `clipped` says the text was cut
+ * at its end, so the start of an instance there is replaced too.
+ */
+export function redactSovereignText(text: string, clipped?: boolean): string;
+export function redactSovereignText(
+  text: string | undefined,
+  clipped?: boolean,
+): string | undefined;
+export function redactSovereignText(text: string | undefined, clipped = false): string | undefined {
   if (state.markers.size === 0 || !text) {
     return text;
   }
@@ -68,7 +74,21 @@ export function redactSovereignText(text: string | undefined): string | undefine
       redacted = redacted.replaceAll(instance, state.markers.get(instance) ?? "");
     }
   }
-  return redacted;
+  return clipped ? redactClippedInstance(redacted, state.ordered) : redacted;
+}
+
+function redactClippedInstance(text: string, instances: readonly string[]): string {
+  let longest = 0;
+  let marker = "";
+  for (const instance of instances) {
+    for (let length = Math.min(instance.length - 1, text.length); length > longest; length -= 1) {
+      if (text.endsWith(instance.slice(0, length))) {
+        longest = length;
+        marker = state.markers.get(instance) ?? "";
+      }
+    }
+  }
+  return longest === 0 ? text : text.slice(0, -longest) + marker;
 }
 
 /** Own data properties, non-enumerable ones too, as the diagnostic projection reads them. */

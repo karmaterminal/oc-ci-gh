@@ -120,17 +120,15 @@ describe.skipIf(process.platform === "win32")("embedded route: sovereign prompt 
     const { config, root } = writeMainAgent();
     const prepared = await prepareMainPrompt(config);
     const prompt = prepared.systemPromptText;
-    const stable = prompt.match(
-      /<!-- openclaw:attempt:STABLE -->\n([\s\S]*?)\n<!-- \/openclaw:attempt:STABLE -->/,
-    )?.[1];
-    const dynamic = prompt.match(
-      /<!-- openclaw:attempt:DYNAMIC -->\n([\s\S]*?)\n<!-- \/openclaw:attempt:DYNAMIC -->/,
-    )?.[1];
-    expect(stable?.split("\n")[0]).toBe(text("identity-section.md"));
-    expect(stable).toContain(`## Execution Bias\n${text("execution-section.md")}`);
-    expect(stable).toContain(`## Runtime Context\n${text("runtime-context-section.md")}`);
-    expect(dynamic).toContain(`## Tool Call Style\n${text("tool-section.md")}`);
-    expect(dynamic).toContain(`## Care\n${text("safety-section.md")}`);
+    expect(prompt.split("\n")[0]).toBe(text("identity-section.md"));
+    for (const [heading, file] of [
+      ["Execution Bias", "execution-section.md"],
+      ["Runtime Context", "runtime-context-section.md"],
+      ["Tool Call Style", "tool-section.md"],
+      ["Care", "safety-section.md"],
+    ] as const) {
+      expect(prompt).toContain(`## ${heading}\n${text(file)}`);
+    }
     expect(prompt).not.toContain("You are a personal assistant running inside OpenClaw.");
     expect(prompt).not.toContain("- Run routine low-risk calls silently;");
     // The receipt names the generation by digest and never carries a body.
@@ -149,10 +147,7 @@ describe.skipIf(process.platform === "win32")("embedded route: sovereign prompt 
     const refresh = await prepared.prepareToolPrompt!(undefined, { permissionChanged: true });
     const rendered = prepared.sovereignSpans?.();
     const refreshed = refresh(prompt);
-    expect(refreshed).toContain("## Permission change");
-    expect(refreshed.slice(0, refreshed.indexOf("<!-- openclaw:attempt:PERMISSION -->"))).toBe(
-      `${prompt}\n\n`,
-    );
+    expect(refreshed.startsWith(`${prompt}\n\n## Workspace permissions\n`)).toBe(true);
     // The provider request check reads the applied render's spans, which the refresh updates.
     const applied = prepared.sovereignSpans?.();
     expect(applied).not.toBe(rendered);
