@@ -1351,6 +1351,7 @@ describe("warm text compaction at the request boundary", () => {
         f.session.agent.streamFn!,
         { sessionId: f.session.sessionId },
         "turn",
+        undefined,
       );
       replies = ["length", "summary", "tool", "done"];
       await f.submit();

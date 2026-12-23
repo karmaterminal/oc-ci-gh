@@ -209,6 +209,7 @@ async function composeAttemptStream(params: {
     getProviderRuntimeHandle: () => ({ provider: params.model.provider, plugin: providerPlugin }),
     sandboxSessionKey: "agent:main:sovereign-request",
     codeModeControlsEnabled: false,
+    preparedRequesterPolicy: undefined,
     sovereignSpans: params.spans,
     onSovereignVerification: (result) => {
       verification = result;

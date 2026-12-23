@@ -10,8 +10,8 @@ import {
 const { ensureCliExecutionBootstrap } = await import("./command-execution-startup.js");
 const { resolveCliStartupPolicy } = await import("./command-startup-policy.js");
 const {
-  registeredRuntimeErrors: errors,
-  registeredRuntimeLogs: logs,
+  errors,
+  logs,
   runRegisteredConfigCommand: invoke,
   withConfigFileHarness: withFile,
 } = useConfigCliIntegrationHarness();

@@ -58,7 +58,6 @@ import { ExtensionRunner, createExtensionRuntime } from "../../sessions/extensio
 import { ModelRegistry } from "../../sessions/model-registry.js";
 import type { SessionEntry } from "../../sessions/session-manager-types.js";
 import {
-  sessionManagerReadPromptHistory,
   sessionManagerReadToolResultProjectionEntries,
   sessionManagerReadTranscriptBranch,
 } from "../../sessions/session-manager-view-types.js";

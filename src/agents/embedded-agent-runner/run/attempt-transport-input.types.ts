@@ -2,7 +2,6 @@
  * What prepareEmbeddedAttemptTransport (attempt-stream-settle.ts) reads of its attempt.
  * Split from that module (max-lines).
  */
-import type { ContextEngineInfo } from "../../../context-engine/types.js";
 import type { ProviderRuntimePluginHandle } from "../../../plugins/provider-hook-runtime.js";
 import type { NativeWebSearchToolPolicyParams } from "../../codex-native-web-search-core.js";
 import type { SandboxContext } from "../../sandbox/types.js";
@@ -18,7 +17,6 @@ export type EmbeddedAttemptTransportInput = Parameters<
 >[1] & {
   assertCronRootCurrent?: () => void;
   attempt: EmbeddedRunAttemptParams;
-  contextEngineInfo?: ContextEngineInfo;
   session: AgentSession;
   settingsManager: SettingsManager;
   providerThinkingLevel: ProviderThinkLevel | undefined;
