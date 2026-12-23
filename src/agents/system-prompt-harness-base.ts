@@ -13,6 +13,7 @@ import {
   resolveSovereignPromptSnapshot,
   type SovereignPromptSpans,
 } from "./sovereign-prompts/runtime.js";
+import { continuationChoices } from "./system-prompt-continuation.js";
 import type { ProviderSystemPromptContribution } from "./system-prompt-contribution.js";
 import { buildOpenClawControlSection } from "./system-prompt-control.js";
 import { buildDocumentationSection } from "./system-prompt-documentation.js";
@@ -96,6 +97,9 @@ export function buildAgentHarnessBasePrompt(params: {
   const toolCallStyleOverride = sovereign
     ? undefined
     : normalizeProviderPromptBlock(overrides?.tool_call_style);
+  const choices = params.config?.agents?.defaults?.continuation?.enabled
+    ? continuationChoices(availableTools)
+    : [];
   const sections: (readonly (string | undefined | false)[])[] = [
     [identity, ""],
     [!isMinimal && COMMUNICATION_GUIDANCE],
@@ -106,6 +110,7 @@ export function buildAgentHarnessBasePrompt(params: {
         ? []
         : buildExecutionBiasSection(sovereign),
     buildPromisedWorkPromptSection(),
+    choices.length ? ["## Continuation & Delegation", ...choices, ""] : [],
     [normalizeProviderPromptBlock(params.promptContribution?.stablePrefix)],
     buildRuntimeContextSection(sovereign),
     [""],
