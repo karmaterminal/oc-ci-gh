@@ -12,7 +12,7 @@ import {
 import type { QueuedSteeringContext } from "../../auto-reply/reply/queue/types.js";
 import { throwCollectedErrors } from "../../infra/error-graph-internal.js";
 import type { ImageContent, TextContent } from "../../llm/types.js";
-<<<<<<< ours
+import { redactSovereignText, redactSovereignValue } from "../../logging/sovereign-redaction.js";
 import {
   applyRunHydrationSuppression,
   attachRuntimePromptMediaFacts,
@@ -20,12 +20,6 @@ import {
   type MediaFact,
 } from "../../media/media-facts.js";
 import { promptInputMedia } from "../../media/prompt-image-input.js";
-||||||| base
-import { attachRuntimePromptMediaFacts, type MediaFact } from "../../media/media-facts.js";
-=======
-import { redactSovereignText, redactSovereignValue } from "../../logging/sovereign-redaction.js";
-import { attachRuntimePromptMediaFacts, type MediaFact } from "../../media/media-facts.js";
->>>>>>> theirs
 import type { PromptImageOrderEntry } from "../../media/prompt-image-order.js";
 import { readRuntimePromptImageFactIndexes } from "../../media/runtime-prompt-image-provenance.js";
 import { annotateInterSessionPromptText } from "../../sessions/input-provenance.js";

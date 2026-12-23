@@ -71,11 +71,6 @@ async function prepareCompactionSessionAgent(params: {
     transportAuthAvailable: Boolean(transportApiKey?.trim()),
     authProfileId: params.runtimePlan?.auth.forwardedAuthProfileId,
   }).streamFn;
-<<<<<<< ours
-||||||| base
-  // Summaries resend older history, so they pass the same final request gate as turns,
-  // at the same depth: provider/config payload wrappers applied below run first.
-=======
   const { sovereignSpans } = params;
   // Innermost, as on turns: the request gate's hooks, provider and config wrappers all edit
   // first, so the check reads the final bytes.
@@ -83,9 +78,6 @@ async function prepareCompactionSessionAgent(params: {
     params.session.agent.streamFn,
     { sessionAgentId: params.sessionAgentId, sovereignSpans: () => sovereignSpans },
   );
-  // Summaries resend older history, so they pass the same final request gate as turns,
-  // at the same depth: provider/config payload wrappers applied below run first.
->>>>>>> theirs
   params.session.agent.streamFn = wrapStreamFnWithModelRequestGate(
     params.session.agent.streamFn,
     {

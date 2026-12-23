@@ -178,9 +178,6 @@ export async function prepareEmbeddedAttemptSessionRuntime(input: {
     effectiveWorkspace,
     sessionAgentId,
   };
-<<<<<<< ours
-  const usesSystemPromptSeries =
-    !input.isRawModelRun && attempt.operation !== "settled-tool-finalization";
   // A model withdrawing tool support invalidates both the instructions and the
   // saved tool schemas. Narrower execution permissions alone keep their pin.
   const toolSurface = !toolBase.toolsEnabled
@@ -193,25 +190,6 @@ export async function prepareEmbeddedAttemptSessionRuntime(input: {
           ? // Older versions saved every tool under "direct" for these runs.
             "exact-grant"
           : "direct";
-||||||| base
-  // Every session pins its system prompt and tool definitions on every route; see
-  // prepareSessionSystemPrompt for the closed set of rebuild points.
-  const usesSystemPromptSeries =
-    !input.isRawModelRun && attempt.operation !== "settled-tool-finalization";
-  const toolSurface = codeModeControlsEnabledForRun
-    ? "code-mode"
-    : toolBase.toolSearchControlsEnabledForRun
-      ? toolSearchConfig.mode
-      : "direct";
-  // A move ends the default-workspace series, retiring its guidance and tool pin.
-=======
-  const toolSurface = codeModeControlsEnabledForRun
-    ? "code-mode"
-    : toolBase.toolSearchControlsEnabledForRun
-      ? toolSearchConfig.mode
-      : "direct";
-  // A move ends the default-workspace series, retiring its guidance and tool pin.
->>>>>>> theirs
   const offersProjectMove = effectiveTools.some((tool) => tool.name === "session_project");
   // A saved coordinator chat may still list sessions_send without revisionOf.
   const offersWorkerRevision = uncompactedEffectiveTools.some(

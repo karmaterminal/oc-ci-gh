@@ -49,20 +49,14 @@ import {
 import { prepareRunSessionPermissionPolicy } from "../session-permission-policy.js";
 import { isSessionProjectMoveEligible } from "../session-project-guidance.js";
 import { resolveRuntimeShell } from "../shell-utils.js";
-<<<<<<< ours
-import {
-  buildConfiguredAgentSystemPrompt,
-  callableAgentToolNames,
-} from "../system-prompt-config.js";
-||||||| base
-import { buildConfiguredAgentSystemPrompt } from "../system-prompt-config.js";
-=======
 import {
   assertSovereignSpansIntact,
   type SovereignPromptSpans,
 } from "../sovereign-prompts/runtime.js";
-import { buildConfiguredAgentSystemPrompt } from "../system-prompt-config.js";
->>>>>>> theirs
+import {
+  buildConfiguredAgentSystemPrompt,
+  callableAgentToolNames,
+} from "../system-prompt-config.js";
 import { resolveRuntimeAgentName } from "../system-prompt-params.js";
 import { toolPolicyRestrictsTools } from "../tool-policy.js";
 import {
