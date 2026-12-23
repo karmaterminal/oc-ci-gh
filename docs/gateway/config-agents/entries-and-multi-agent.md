@@ -96,6 +96,15 @@ In chat, the agent's name is `identity.name`, then the name in the workspace `ID
 
 The `default` key is retired. With several agents, use a binding, an `agentId` setting, or `--agent`.
 
+#### Sovereign prompts
+
+`sovereignPrompts.mode` decides whose text fills the agent's prompt:
+
+- `"off"` (the default) renders the built-in prompt text and reads no sovereign prompt file.
+- `"enforce"` loads the agent's current sovereign generation once at Gateway start and renders its files in place of the built-in identity, policy and workspace-file framing text. A missing, empty or invalid required file refuses that agent, never the Gateway, and nothing falls back to built-in text.
+
+Changes take effect at the next Gateway start. See [`openclaw sovereign`](/cli/sovereign) for the file layout, checks, routes and refusal codes.
+
 ### Sub-agents and other agents
 
 | Key                             | Default         | Effect                                                                                                                                                                                                                                        |

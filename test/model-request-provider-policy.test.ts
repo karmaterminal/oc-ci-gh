@@ -187,11 +187,12 @@ for (const api of ["google-interactions", "google-generative-ai"] as const) {
           ],
         }),
       };
-      const stream = await wrapStreamFnWithModelRequestGate(providers[api], {}, "turn")(
-        googleModel(api),
-        context,
-        options,
-      );
+      const stream = await wrapStreamFnWithModelRequestGate(
+        providers[api],
+        {},
+        "turn",
+        undefined,
+      )(googleModel(api), context, options);
       const result = await stream.result();
       expect(ordinary).toHaveBeenCalledOnce();
       expect(policyCalls).toBe(action === "off" ? 0 : 1);
@@ -228,6 +229,7 @@ it("gates the Gemini fallback separately before a second HTTP request", async ()
     providers["google-generative-ai"],
     {},
     "turn",
+    undefined,
   )({ ...googleModel("google-generative-ai"), id: "gemini-3.1-pro-preview" }, context, {
     apiKey: "fixture",
   });
@@ -262,11 +264,12 @@ it.each(["mistral-conversations", "google-interactions"] as const)(
       return { payload: { ...body, toolChoice: "auto" } };
     });
     const options = { apiKey: "fixture", toolChoice: "none" };
-    const stream = await wrapStreamFnWithModelRequestGate(transport, {}, "turn")(
-      model,
-      context,
-      options,
-    );
+    const stream = await wrapStreamFnWithModelRequestGate(
+      transport,
+      {},
+      "turn",
+      undefined,
+    )(model, context, options);
     expect((await stream.result()).errorMessage).toContain(
       "must not change the provider tool surface",
     );

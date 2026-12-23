@@ -22,6 +22,7 @@ import {
   runCapabilityWithParentAgent,
   runModelAuthWithAgent,
 } from "./capability-cli.test-harness.js";
+import { ttsProfileHydrationCases } from "./capability-cli.tts-profile.test-support.js";
 import { registerVideoOutputCapabilityCliTests } from "./capability-cli.video-output.test-support.js";
 import { ExpectedCliError } from "./expected-cli-error.js";
 
@@ -748,6 +749,33 @@ describe("capability cli", () => {
       }
     },
   );
+
+  it("refuses a local run that would send the stock identity line for a sovereign prompt agent", async () => {
+    // The switch alone decides; the route never renders, so no generation is read (#1321).
+    mocks.loadConfig.mockReturnValue({
+      agents: {
+        entries: {
+          main: {
+            agentDir: "/openclaw-sovereign-fixture/agent",
+            sovereignPrompts: { mode: "enforce" },
+          },
+        },
+      },
+    });
+    primeChatGptModel("openai", "gpt-5.5");
+    await expect(runModelProbe("--model", "openai/gpt-5.5")).rejects.toThrow("exit 1");
+    expectRuntimeErrorContains(
+      "sovereign prompts refused: code=route_unconverted route=infer-model-run:local",
+    );
+    expect(mocks.completeWithPreparedSimpleCompletionModel).not.toHaveBeenCalled();
+    expect(mocks.releaseSimpleCompletion).toHaveBeenCalledTimes(1);
+    expect(mocks.runtime.writeJson).not.toHaveBeenCalled();
+
+    // A local run that sends no system prompt carries no stock text, so it still runs.
+    await runModelProbe();
+    expect(firstCompletionCall()?.context).not.toHaveProperty("systemPrompt");
+    expect(firstJsonOutput()?.transport).toBe("local");
+  });
 
   it("normalizes HEIF sequence images before Gateway probes", async () => {
     const fileName = "opaque.bin";
@@ -1618,40 +1646,7 @@ describe("capability cli", () => {
 
   registerMediaPathCapabilityCliTests({ mocks, tempDirs, firstJsonOutput });
 
-  it.each([
-    {
-      name: "default provider without a config block",
-      config: {},
-      args: [],
-      expected: { tts: { providers: { openai: { apiKey: "profile-openai-key" } } } },
-    },
-    {
-      name: "root provider",
-      config: { tts: { providers: { openai: { voice: "coral" } } } },
-      args: ["--provider", " OpenAI ", "--model", " openai/gpt-4o-mini-tts ", "--voice", "alloy"],
-      expectedOverrides: {
-        provider: "openai",
-        providerOverrides: { openai: { modelId: "gpt-4o-mini-tts", voiceId: "alloy" } },
-      },
-      expected: {
-        tts: { providers: { openai: { voice: "coral", apiKey: "profile-openai-key" } } },
-      },
-    },
-    {
-      name: "channel provider",
-      config: {
-        channels: { discord: { tts: { providers: { openai: { speakerVoice: "nova" } } } } },
-      },
-      args: ["--channel", "discord"],
-      expected: {
-        channels: {
-          discord: {
-            tts: { providers: { openai: { speakerVoice: "nova", apiKey: "profile-openai-key" } } },
-          },
-        },
-      },
-    },
-  ])(
+  it.each(ttsProfileHydrationCases)(
     "hydrates $name TTS config from API-key profiles",
     async ({ config, args, expected, expectedOverrides }) => {
       mocks.loadConfig.mockReturnValue(config);

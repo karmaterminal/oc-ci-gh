@@ -71,12 +71,18 @@ export function withEphemeralCodexAuthStore(params: {
   return args === startOptions.args ? startOptions : { ...startOptions, args };
 }
 
+/**
+ * OpenClaw spawned this app-server as its stdio child, not as an `app-server proxy` launch:
+ * Codex keeps loaded threads per process, whichever home it shares. A custom command is
+ * OpenClaw's child too, though what runs behind it is not proven; sovereign placement
+ * (sovereign-handoff.ts) admits only the managed binary.
+ */
+export function isOwnedCodexAppServerProcess(start: CodexAppServerStartOptions): boolean {
+  return start.transport === "stdio" && !isCodexAppServerProxyLaunch(start.args);
+}
+
 export function usesManagedCodexThreadUnloading(start: CodexAppServerStartOptions): boolean {
-  return (
-    start.transport === "stdio" &&
-    start.homeScope !== "user" &&
-    !isCodexAppServerProxyLaunch(start.args)
-  );
+  return isOwnedCodexAppServerProcess(start) && start.homeScope !== "user";
 }
 
 export function withManagedCodexThreadUnloading(

@@ -3,6 +3,7 @@ import { formatErrorStackWithMessage } from "@openclaw/normalization-core/error-
 import type { ExecProcessFailureKind } from "../agents/bash-tools.exec-output.js";
 import type { EmbeddedAgentExecutionPhaseInfo } from "../agents/embedded-agent-runner/execution-phase.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+import { redactSovereignValue } from "../logging/sovereign-redaction.js";
 import { pluginInstanceInvocation } from "../plugins/plugin-instance-invocation.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 import { registerListener } from "../shared/listeners.js";
@@ -73,6 +74,11 @@ import {
   resetDiagnosticTracePropagationForTest,
   shouldPrepareDiagnosticTracePropagation,
 } from "./diagnostic-trace-propagation.js";
+import type {
+  DiagnosticWebhookErrorEvent,
+  DiagnosticWebhookProcessedEvent,
+  DiagnosticWebhookReceivedEvent,
+} from "./diagnostic-webhook-types.js";
 import { recordDiagnosticModelUsageTimeline } from "./diagnostics-timeline.js";
 import {
   MAX_DIAGNOSTIC_WORKER_SLOTS,
@@ -169,29 +175,6 @@ export type DiagnosticSecurityEventInput = Omit<
   "eventId" | "seq" | "ts" | "type"
 > & {
   eventId?: string;
-};
-
-type DiagnosticWebhookReceivedEvent = DiagnosticBaseEvent & {
-  type: "webhook.received";
-  channel: string;
-  updateType?: string;
-  chatId?: number | string;
-};
-
-type DiagnosticWebhookProcessedEvent = DiagnosticBaseEvent & {
-  type: "webhook.processed";
-  channel: string;
-  updateType?: string;
-  chatId?: number | string;
-  durationMs?: number;
-};
-
-type DiagnosticWebhookErrorEvent = DiagnosticBaseEvent & {
-  type: "webhook.error";
-  channel: string;
-  updateType?: string;
-  chatId?: number | string;
-  error: string;
 };
 
 type DiagnosticMessageQueuedEvent = DiagnosticSessionEvent & {
@@ -1320,6 +1303,8 @@ export function emitTrustedDiagnosticEventWithPrivateData(
     sanitized = { ...privateData };
     Reflect.deleteProperty(sanitized, "hostPluginId");
   }
+  // Captured model content can carry the system prompt; listeners never get sovereign text.
+  sanitized = redactSovereignValue(sanitized);
   emitDiagnosticEventWithTrust(event, true, { coreModelRequestLifecycle, privateData: sanitized });
 }
 

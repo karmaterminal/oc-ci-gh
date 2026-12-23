@@ -1,5 +1,6 @@
 import type { Model } from "openclaw/plugin-sdk/llm";
 import { afterEach, expect, it, vi } from "vitest";
+import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import {
   initializeGlobalHookRunner,
   resetGlobalHookRunner,
@@ -62,7 +63,7 @@ const model = {
   baseUrl: "https://fixture.invalid",
 } as Model;
 
-async function prepare() {
+async function prepare(config?: OpenClawConfig) {
   const session = { agent: {} as { streamFn?: StreamFn } };
   const authStorage = AuthStorage.inMemory();
   await prepareCompactionSessionStream(
@@ -85,7 +86,7 @@ async function prepare() {
       modelRegistry: ModelRegistry.inMemory(authStorage),
       hasRuntimeAuthExchange: false,
       apiKeyInfo: { source: "fixture", mode: "api-key" },
-      params: { sessionId: "fixture-session-id", sessionKey: "fixture-session" },
+      params: { sessionId: "fixture-session-id", sessionKey: "fixture-session", config },
       trigger: "manual",
     },
     SettingsManager.inMemory(),
@@ -121,6 +122,30 @@ it("gates compaction summary requests with the final shaped payload", async () =
     },
   ]);
   expect(sent).toEqual([{ input: "API_TOKEN=[REDACTED]", shaped: true }]);
+});
+
+it("refuses a sovereign prompt agent's request before any before_model_request handler (#1321)", async () => {
+  const handler = vi.fn(async () => undefined);
+  initializeGlobalHookRunner(
+    createMockPluginRegistry([{ hookName: "before_model_request", handler }]),
+  );
+  const enforce: OpenClawConfig = {
+    agents: { entries: { main: { sovereignPrompts: { mode: "enforce" } } } },
+  };
+  const streamFn = await prepare(enforce);
+  await expect(streamFn(model, { messages: [] }, {})).rejects.toMatchObject({
+    name: "SovereignPromptRefusal",
+    code: "sovereign_override_denied",
+    details: { site: "before_model_request" },
+  });
+  expect(handler).not.toHaveBeenCalled();
+  expect(sent).toEqual([]);
+  // The same agent's request passes through when no handler is registered.
+  resetGlobalHookRunner();
+  await (
+    await prepare(enforce)
+  )(model, { messages: [] }, {});
+  expect(sent).toEqual([{ input: "API_TOKEN=fixture-value", shaped: true }]);
 });
 
 it("sends compaction requests unchanged without a plugin", async () => {

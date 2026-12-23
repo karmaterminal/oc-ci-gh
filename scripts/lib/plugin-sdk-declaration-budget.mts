@@ -1,5 +1,24 @@
+<<<<<<< ours
 // +21,587 for the #129388 continuation public surface (clean-build growth over upstream 5a3e6b1c).
 export const MAX_PUBLIC_PLUGIN_SDK_DECLARATION_BYTES = 5_341_587;
+||||||| base
+// Raised for OpenClaw ID membership, connected-app ingress principals, and decision/model
+// catalog contracts (2026-11-09..13: 5,249,082 -> 5,315,563 bytes across ~1,500 commits);
+// the cap exists to force a conscious decision on published declaration growth.
+// +21,587 for the #129388 continuation public surface (clean-build growth over upstream 5a3e6b1c).
+export const MAX_PUBLIC_PLUGIN_SDK_DECLARATION_BYTES = 5_341_587;
+// Rolldown can repartition equivalent declaration chunks between clean builds; measured spread is
+// about 29 KiB across hosts. Keep one 64 KiB scheduling window above the intentional size ratchet.
+=======
+// Raised for OpenClaw ID membership, connected-app ingress principals, and decision/model
+// catalog contracts (2026-11-09..13: 5,249,082 -> 5,315,563 bytes across ~1,500 commits);
+// the cap exists to force a conscious decision on published declaration growth.
+// +21,587 for the #129388 continuation public surface (clean-build growth over upstream 5a3e6b1c),
+// plus +2,504 for the #1001-open sovereign-prompt contracts.
+export const MAX_PUBLIC_PLUGIN_SDK_DECLARATION_BYTES = 5_344_091;
+// Rolldown can repartition equivalent declaration chunks between clean builds; measured spread is
+// about 29 KiB across hosts. Keep one 64 KiB scheduling window above the intentional size ratchet.
+>>>>>>> theirs
 export const PLUGIN_SDK_DECLARATION_OUTPUT_VARIANCE_BYTES = 64 * 1024;
 
 export function isPrivateQaPluginSdkBuild(env: NodeJS.ProcessEnv): boolean {

@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 import {
+  privateLocalOnlyPluginSdkEntrypoints,
+  publicPluginSdkEntrypoints,
+} from "../../scripts/lib/plugin-sdk-entries.mts";
+import {
   collectPluginSdkSurfaceReport,
   evaluatePluginSdkSurfaceReport,
   readPluginSdkSurfaceBudgets,
@@ -48,5 +52,48 @@ it("rejects deprecated export growth by public entrypoint", () => {
   surfaceReport.publicStats.byEntrypoint = new Map([["core", { ...core, deprecatedExports: 3 }]]);
   expect(failures("PUBLIC_DEPRECATED_EXPORTS_BY_ENTRYPOINT", { core: 1 })).toContain(
     "public deprecated exports in core 3 > 1",
+  );
+});
+
+// #1001 O5 (🌊, 2026-12-01 10:43Z): the sovereign prompt checks reach the bundled Codex harness
+// through a private official-plugin entrypoint, never the public SDK. Making it public turns this red.
+it("keeps the sovereign prompt carrier entrypoint private", () => {
+  const entry = "agent-harness-attempt-runtime";
+  const sovereign = [
+    "assertSovereignPromptRoute",
+    "checkSovereignPromptHandoff",
+    "SovereignPromptHandoffReceipt",
+    "SovereignPromptSpans",
+  ];
+  expect(privateLocalOnlyPluginSdkEntrypoints).toContain(entry);
+  expect(publicPluginSdkEntrypoints).not.toContain(entry);
+  // A runtime-only package export for official plugins: no types, declarations left unpublished.
+  const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")) as {
+    exports: Record<string, unknown>;
+    files: string[];
+  };
+  expect(pkg.exports[`./plugin-sdk/${entry}`]).toEqual({
+    default: `./dist/plugin-sdk/${entry}.js`,
+  });
+  expect(pkg.files).toContain(`!dist/plugin-sdk/${entry}.d.ts`);
+  // The checks are exported there, and from no public entrypoint.
+  const carrier = surfaceReport.localOnlyStats.byEntrypoint.get(entry)!;
+  expect(carrier.exportNames).toEqual(expect.arrayContaining(sovereign));
+  for (const [name, stats] of surfaceReport.publicStats.byEntrypoint) {
+    expect(
+      stats.exportNames.filter((exported) => sovereign.includes(exported)),
+      name,
+    ).toEqual([]);
+  }
+  // The public ceilings hold; counting the carrier as public breaks both.
+  expect(failures()).toEqual([]);
+  const { budgets } = readPluginSdkSurfaceBudgets({});
+  surfaceReport.publicStats.totals.exports += carrier.exports;
+  surfaceReport.publicStats.totals.callableExports += carrier.callableExports;
+  expect(failures()).toEqual(
+    expect.arrayContaining([
+      `public exports ${surfaceReport.publicStats.totals.exports} > ${budgets.publicExports}`,
+      `public callable exports ${surfaceReport.publicStats.totals.callableExports} > ${budgets.publicFunctionExports}`,
+    ]),
   );
 });

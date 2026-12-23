@@ -280,6 +280,7 @@ export async function runEmbeddedAttemptPromptPhase(
       }
     }
 
+<<<<<<< ours
     const memory = attempt.completionCheck?.memoryScribe;
     if (
       !skipPromptSubmission &&
@@ -321,6 +322,13 @@ export async function runEmbeddedAttemptPromptPhase(
     }
 
     if (!skipPromptSubmission) {
+||||||| base
+    if (!skipPromptSubmission) {
+=======
+    // The Google prompt cache sends the stable prompt in its own request and drops it from
+    // generateContent, outside the provider request check, so a sovereign run never uses it.
+    if (!skipPromptSubmission && !prepared.systemPrompt.sovereignSpans?.()) {
+>>>>>>> theirs
       const { resolvedApiKey } = attempt;
       const googlePromptCacheStreamFn = await prepareGooglePromptCacheStreamFn({
         apiKey: await resolveEmbeddedAgentApiKey({

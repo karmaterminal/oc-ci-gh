@@ -230,3 +230,15 @@ When auth preparation yields several retry routes, one harness must support all 
 ### Per-turn temporal context
 
 `buildTemporalContextText` from `openclaw/plugin-sdk/agent-harness-runtime` renders the local date and time zone, using `agents.defaults.userTimezone` or the host zone. Call it each turn after the final tool surface is known, and pass `sessionStatusAvailable: true` only when that surface includes `session_status`. Put the result in per-turn context, not in stable thread instructions.
+
+### Sovereign prompt handoffs
+
+Sovereign prompt agents (`sovereignPrompts.mode: "enforce"`) run only on
+OpenClaw's embedded runtime and the bundled Codex harness. Any other harness is
+refused with `route_unconverted` before its attempt, so a harness plugin needs
+no sovereign prompt API, and the SDK publishes none. `buildAgentHarnessBasePrompt`
+reports the sovereign spans of each render through `onRenderedSovereignSpans`;
+the bundled Codex harness checks every app-server handoff that carries those
+instructions before writing it. See
+[Sovereign prompts CLI](/cli/sovereign#what-enforce-does) for what the check
+covers and what stays unverified.

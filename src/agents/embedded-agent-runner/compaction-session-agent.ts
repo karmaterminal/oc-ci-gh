@@ -21,6 +21,8 @@ import type { StreamFn } from "../runtime/index.js";
 import { getModelRegistryRuntime } from "../sessions/model-registry-runtime.js";
 import { createSessionStreamFn } from "../sessions/session-stream.js";
 import type { SettingsManager } from "../sessions/settings-manager.js";
+import { wrapStreamFnWithSovereignRequestCheck } from "../sovereign-prompts/provider-request.js";
+import type { SovereignPromptSpans } from "../sovereign-prompts/runtime.js";
 import { applyExtraParamsToAgent } from "./extra-params.js";
 import { wrapStreamFnWithModelRequestGate } from "./model-request-hook.js";
 import type { PreparedCompactionRuntime } from "./prepared-compaction-runtime.js";
@@ -53,6 +55,8 @@ async function prepareCompactionSessionAgent(params: {
   params: { sessionKey?: string };
   trigger?: PluginHookAgentContext["trigger"];
   resolvedMessageProvider?: string;
+  /** The compaction render's sovereign spans; absent when it carries none. */
+  sovereignSpans?: SovereignPromptSpans;
 }) {
   const transportApiKey = params.authStorage
     ? await resolveEmbeddedAgentApiKey({
@@ -67,6 +71,21 @@ async function prepareCompactionSessionAgent(params: {
     transportAuthAvailable: Boolean(transportApiKey?.trim()),
     authProfileId: params.runtimePlan?.auth.forwardedAuthProfileId,
   }).streamFn;
+<<<<<<< ours
+||||||| base
+  // Summaries resend older history, so they pass the same final request gate as turns,
+  // at the same depth: provider/config payload wrappers applied below run first.
+=======
+  const { sovereignSpans } = params;
+  // Innermost, as on turns: the request gate's hooks, provider and config wrappers all edit
+  // first, so the check reads the final bytes.
+  params.session.agent.streamFn = wrapStreamFnWithSovereignRequestCheck(
+    params.session.agent.streamFn,
+    { sessionAgentId: params.sessionAgentId, sovereignSpans: () => sovereignSpans },
+  );
+  // Summaries resend older history, so they pass the same final request gate as turns,
+  // at the same depth: provider/config payload wrappers applied below run first.
+>>>>>>> theirs
   params.session.agent.streamFn = wrapStreamFnWithModelRequestGate(
     params.session.agent.streamFn,
     {
@@ -81,6 +100,7 @@ async function prepareCompactionSessionAgent(params: {
       contextTokenBudget: params.contextTokenBudget,
     },
     "compaction",
+    params.config,
   );
   const providerTextTransforms = resolveProviderTextTransforms({
     provider: params.provider,
@@ -176,6 +196,8 @@ export async function prepareCompactionSessionStream(
   thinkLevel: ThinkLevel,
   providerStreamFn: StreamFn | undefined,
   existing?: { agent: { streamFn?: StreamFn } },
+  /** The compaction render's sovereign spans; absent when it carries none. */
+  sovereignSpans?: SovereignPromptSpans,
 ) {
   const { params } = runtime;
   const session = existing ?? {
@@ -199,6 +221,7 @@ export async function prepareCompactionSessionStream(
     thinkLevel,
     modelCallUrgency:
       runtime.trigger === "manual" ? "foreground" : (params.modelCallUrgency ?? "background"),
+    sovereignSpans,
   });
   return { session, ...transport };
 }

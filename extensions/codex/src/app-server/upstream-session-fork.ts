@@ -1,3 +1,4 @@
+import { assertSovereignPromptRoute } from "openclaw/plugin-sdk/agent-harness-attempt-runtime";
 import type {
   AgentHarnessV2,
   AgentHarnessSessionForkResult,
@@ -45,6 +46,14 @@ export async function forkCodexUpstreamSession(
   },
 ): Promise<AgentHarnessSessionForkResult> {
   try {
+    // A native fork copies the source thread, canonical or imported, whose instructions no
+    // handoff check proves carry the loaded generation, so a sovereign prompt agent's fork
+    // refuses here, before any connection, binding, thread or target entry (openclaw#1321).
+    assertSovereignPromptRoute({
+      config: options.resolveConfig?.(),
+      agentId: params.source.agentId,
+      route: "codex:session-fork",
+    });
     const sourceFingerprint =
       params.upstream.kind === "codex-app-server" && isRecord(params.upstream.ref)
         ? readNonBlankString(params.upstream.ref.connectionFingerprint)

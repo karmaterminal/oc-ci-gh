@@ -1,4 +1,16 @@
+<<<<<<< ours
 6573729e3f00b3dd045797ecd5e4062e17e378241a54df45823602f2ca63a67f  config-baseline.json
 eb26053e9f946f2576b384ff631aecaaeefffc85cb64b81e3be0f87298da5c52  config-baseline.core.json
 b9b49c2cf40b1c9daca47c30bd96079bd08ac0bb3c1b12d8bffeed274e4f14c6  config-baseline.channel.json
 97c6b0ad6dd381b62a5ae4261f78b7eca8f558e61a3d0eb0113af42d3b2f65c4  config-baseline.plugin.json
+||||||| base
+dff06de848d344a97ea8a645c0655bef876ebfebcd08d1700aa40da29fefe973  config-baseline.json
+82eaf980adfc3cc27ab64efec1e3dab631c99b8d2a41e5c0e6578f000e242e56  config-baseline.core.json
+70ca8edcbe5df00966048728c0c9119165f75179ed660d3a12798552f449eaf5  config-baseline.channel.json
+7488fdd94c7ad5099fb60c5a3491178af20773248a2586828fdaf16c97e29140  config-baseline.plugin.json
+=======
+5e19024ca69e9b9043536282e827bd672297db176769b23fbcf3636c8ca38111  config-baseline.json
+d63bc312a7ee7731499f5ce76050cb75a03d68b6e843576f1055def6847355d9  config-baseline.core.json
+70ca8edcbe5df00966048728c0c9119165f75179ed660d3a12798552f449eaf5  config-baseline.channel.json
+7488fdd94c7ad5099fb60c5a3491178af20773248a2586828fdaf16c97e29140  config-baseline.plugin.json
+>>>>>>> theirs

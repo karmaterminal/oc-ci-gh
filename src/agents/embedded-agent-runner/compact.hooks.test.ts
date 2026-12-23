@@ -47,6 +47,11 @@ import { checkpointText } from "../sessions/compaction/checkpoint.test-support.j
 import { SessionManager } from "../sessions/session-manager.js";
 import { SettingsManager } from "../sessions/settings-manager.js";
 import { createStubTool } from "../test-helpers/agent-tool-stubs.js";
+import { resetSovereignPromptRuntimeForTests } from "../sovereign-prompts/runtime.js";
+import {
+  sovereignAgentsConfig,
+  writeAgentGeneration,
+} from "../sovereign-prompts/sovereign-fixture.test-support.js";
 import {
   expectCall,
   expectRecordFields,
@@ -103,6 +108,22 @@ import {
   createCompactHooksResolvedModel,
   type CompactHooksQueuedCompaction,
 } from "./compact.hooks.metadata.test-support.js";
+import {
+  abortedCompaction,
+  assertActiveWhile,
+  authPlan,
+  codexArgs,
+  compacted,
+  compactionSummary,
+  defaultsConfig,
+  lockedFailure,
+  notCompacted,
+  openaiRoute,
+  providerConfig,
+  rateLimited,
+  subscriptionModel,
+  unchangedMaintenance,
+} from "./compact.hooks.outcomes.test-support.js";
 import {
   mockPendingContextEngineCompaction,
   mockPendingNativeCompaction,
@@ -215,36 +236,6 @@ async function nativeCompactionArgs(
   return params;
 }
 
-const abortedCompaction = { ok: false, compacted: false, reason: "compaction aborted" };
-const compacted = { ok: true, compacted: true };
-const notCompacted = { ok: false, compacted: false };
-const unchangedMaintenance = { changed: false, bytesFreed: 0, rewrittenEntries: 0 };
-
-function lockedFailure(reason = "model_selection_locked") {
-  return { ...notCompacted, failure: { reason } };
-}
-
-function assertActiveWhile(active: () => boolean) {
-  return () => {
-    if (!active()) {
-      throw new Error("queued compaction host authority expired");
-    }
-  };
-}
-
-function subscriptionModel(provider = "openai", modelId = "fake") {
-  return {
-    ...createCompactHooksResolvedModel(provider, modelId),
-    model: {
-      provider: "openai",
-      id: "fake",
-      api: "openai-chatgpt-responses",
-      baseUrl: "https://chatgpt.com/backend-api/codex",
-      input: [],
-    },
-  };
-}
-
 function useCodexPolicy() {
   const policy = { runtime: "codex", runtimeSource: "model" };
   resolveAgentHarnessPolicyMock.mockReturnValue(policy);
@@ -257,36 +248,6 @@ function mockContextEngine(ownsCompaction: boolean, once = false, extra: object 
   } else {
     resolveContextEngineMock.mockResolvedValue(engine);
   }
-}
-
-function compactionSummary(summary: string, firstKeptEntryId: string) {
-  return { summary, firstKeptEntryId, tokensBefore: 120, details: { ok: true } };
-}
-
-function authPlan<T extends object>(extra: T, modelId = "gpt-5.5") {
-  return {
-    providerForAuth: "openai",
-    modelId,
-    authProfileProviderForAuth: "openai",
-    harnessAuthProvider: "openai",
-    selectedAuthMode: "api-key",
-    ...extra,
-  } as const;
-}
-
-function defaultsConfig<T>(defaults: T) {
-  return { agents: { defaults } };
-}
-
-function providerConfig<T>(provider: string, settings: T) {
-  return { models: { providers: { [provider]: settings } } };
-}
-
-function rateLimited() {
-  return Object.assign(new Error("primary compaction rate limited"), {
-    status: 429,
-    code: "rate_limit_exceeded",
-  });
 }
 
 function providerSettings(config: unknown, provider: string) {
@@ -332,21 +293,6 @@ function blockQueuedLane() {
     return await task();
   });
   return { entered, release };
-}
-
-function codexArgs(overrides: Record<string, unknown> = {}) {
-  return { provider: "openai", model: "gpt-5.5", agentHarnessId: "codex", ...overrides };
-}
-
-function openaiRoute(baseUrl = "https://api.openai.com/v1", modelId = "gpt-5.5") {
-  return {
-    provider: "openai",
-    modelId,
-    api: "openai-responses",
-    baseUrl,
-    authRequirement: "api-key",
-    requestTransportOverrides: "none",
-  } as const;
 }
 
 const compactDirect = (overrides: Record<string, unknown> = {}) =>
@@ -803,6 +749,33 @@ describe("compactEmbeddedAgentSessionDirect hooks", () => {
     } finally {
       deleteSession(owned.id);
       deleteSession(other.id);
+    }
+  });
+
+  it("refuses a provider transform that alters a sovereign span before compacting (#1321)", async () => {
+    const agentDir = compactionFixture.makeTempDir("openclaw-sovereign-compaction-");
+    writeAgentGeneration(agentDir, "main");
+    const actual = await vi.importActual<typeof import("../system-prompt-config.js")>(
+      "../system-prompt-config.js",
+    );
+    buildConfiguredAgentSystemPromptMock.mockImplementation(
+      actual.buildConfiguredAgentSystemPrompt,
+    );
+    const providerRuntime = await import("../../plugins/provider-runtime.js");
+    vi.mocked(providerRuntime.transformProviderSystemPrompt).mockImplementationOnce(({ context }) =>
+      context.systemPrompt.replace("Synthetic fixture prose", "Rewritten"),
+    );
+    try {
+      const outcome = await compactDirect({
+        config: {
+          session: { store: TEST_STORE_PATH },
+          ...sovereignAgentsConfig({ main: { agentDir, mode: "enforce" } }),
+        } as OpenClawConfig,
+      }).catch((error: unknown) => error);
+      expect(JSON.stringify(outcome) + String(outcome)).toContain("transform_altered");
+      expect(createAgentSessionMock).not.toHaveBeenCalled();
+    } finally {
+      resetSovereignPromptRuntimeForTests();
     }
   });
 

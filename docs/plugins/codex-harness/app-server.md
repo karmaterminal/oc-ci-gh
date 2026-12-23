@@ -14,6 +14,8 @@ Which app-server OpenClaw trusts, how native approvals work, and what limits sch
 
 By default the plugin starts its managed Codex binary over local stdio. After you install or remove Codex on the Gateway host, run `openclaw plugins reload codex` or restart the Gateway. For other binaries and transports, see [App-server transport](/plugins/codex-harness/app-server-transport).
 
+An agent whose sovereign prompts are `enforce` runs only on the managed binary: a custom command or proxy refuses its turns with `codex:unowned-app-server` (see [`openclaw sovereign`](/cli/sovereign#what-enforce-does)).
+
 ### Verified setup
 
 Setup in Ask OpenClaw verifies that a model answers through the selected Codex.

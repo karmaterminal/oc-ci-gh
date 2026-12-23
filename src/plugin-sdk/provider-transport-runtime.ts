@@ -25,6 +25,7 @@ export {
   buildGoogleSimpleThinking,
   readGooglePlanErrorCode,
 } from "@openclaw/ai/internal/google";
+export { admitModelRequestBody } from "@openclaw/ai/internal/model-request-body";
 export {
   applyProviderPayloadHook,
   coerceTransportToolCallArguments,

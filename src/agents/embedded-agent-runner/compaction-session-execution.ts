@@ -130,12 +130,19 @@ export async function executePreparedCompactionSession(runtime: PreparedCompacti
       workspaceDir: effectiveWorkspace,
       apiRegistry: getModelRegistryRuntime(modelRegistry).apiRegistry,
     });
+<<<<<<< ours
     // Rebuilding a replaced prompt would reintroduce excluded workspace files.
     const initialSystemPromptText =
       accountingRecorder?.readOverflowSystemPrompt?.(
         effectiveModel,
         runtime.apiKeyInfo.profileId,
       ) ?? (await buildSystemPromptText());
+||||||| base
+    const initialSystemPromptText = await buildSystemPromptText();
+=======
+    // Rendered once: every attempt and transport below carries this render's sovereign spans.
+    const { text: initialSystemPromptText, sovereignSpans } = await buildSystemPromptText();
+>>>>>>> theirs
     const sessionManager = guardSessionManager(
       memoryTranscript?.sessionManager ??
         (await SessionManager.openAsync(
@@ -260,6 +267,7 @@ export async function executePreparedCompactionSession(runtime: PreparedCompacti
           thinkLevel,
           providerStreamFn,
           session,
+          sovereignSpans,
         );
         const diagnostics = startCompactionDiagnosticStream(
           runtime,

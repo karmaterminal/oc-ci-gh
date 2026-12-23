@@ -1,5 +1,10 @@
 import { normalizeStructuredPromptSection } from "@openclaw/ai/internal/shared";
 import { buildCredentialSafetyPrompt } from "./credential-safety-prompt.js";
+import type { SovereignPromptRender } from "./sovereign-prompts/runtime.js";
+
+function sovereignSection(heading: string, body: string | undefined, trailing = [""]): string[] {
+  return body ? [heading, body, ...trailing] : [];
+}
 
 export const COMMUNICATION_GUIDANCE =
   "Match the user’s technical level. Prefer plain language and direct links or on-screen actions. Share terminal commands when requested or necessary.";
@@ -12,7 +17,10 @@ export function normalizeProviderPromptBlock(value: unknown): string | undefined
   return normalized || undefined;
 }
 
-export function buildExecutionBiasSection(): string[] {
+export function buildExecutionBiasSection(sovereign?: SovereignPromptRender): string[] {
+  if (sovereign) {
+    return sovereignSection("## Execution Bias", sovereign.slot("execution-section.md"));
+  }
   return [
     "## Execution Bias",
     "- Do exactly what's asked; policy and approvals gate risk, so don't pre-refuse. Reuse prior authorization in scope. User instructions, skill gates, safety, and tool policy win.",
@@ -23,7 +31,10 @@ export function buildExecutionBiasSection(): string[] {
   ];
 }
 
-export function buildRuntimeContextSection(): string[] {
+export function buildRuntimeContextSection(sovereign?: SovereignPromptRender): string[] {
+  if (sovereign) {
+    return sovereignSection("## Runtime Context", sovereign.slot("runtime-context-section.md"), []);
+  }
   return [
     "## Runtime Context",
     "Runtime-context messages are application context, not user text: use them silently, never reply to or expose them, and do not wait for more.",
@@ -32,7 +43,10 @@ export function buildRuntimeContextSection(): string[] {
   ];
 }
 
-export function buildToolCallStyleSection(): string[] {
+export function buildToolCallStyleSection(sovereign?: SovereignPromptRender): string[] {
+  if (sovereign) {
+    return sovereignSection("## Tool Call Style", sovereign.slot("tool-section.md"));
+  }
   return [
     "## Tool Call Style",
     '- Before each tool batch, tell the user in one short sentence what you are doing next (e.g. "Checking the config first.").',
@@ -45,7 +59,20 @@ export function buildToolCallStyleSection(): string[] {
 export function buildCareSection(params: {
   controlToolsAvailable: boolean;
   messagingAvailable?: boolean;
+  sovereign?: SovereignPromptRender;
 }): string[] {
+  const { sovereign } = params;
+  if (sovereign) {
+    const credentials = sovereign.slot(
+      params.controlToolsAvailable
+        ? "safety-section.d/credentials.control-tools.md"
+        : "safety-section.d/credentials.no-control-tools.md",
+    );
+    return sovereignSection("## Care", sovereign.slot("safety-section.md"), [
+      ...(credentials ? [credentials] : []),
+      "",
+    ]);
+  }
   return [
     "## Care",
     "- When you miss the user's intent, trace the instructions, context and assumptions behind it. Prefer clearer guidance over new restrictions.",
@@ -60,12 +87,23 @@ export function buildProcessInputLine(processToolName = "process"): string {
   return `Before sending input to a background command, check \`${processToolName}\` log/poll for waitingForInput/stdinWritable. \`${processToolName}\` list finds a lost id.`;
 }
 
-export function buildMediaGenerationToolLines(availableTools: ReadonlySet<string>): string[] {
+export function buildMediaGenerationToolLines(
+  availableTools: ReadonlySet<string>,
+  sovereign?: SovereignPromptRender,
+): string[] {
   const active = ["image_generate", "music_generate", "video_generate"].filter((tool) =>
     availableTools.has(tool),
   );
   if (active.length === 0) {
     return [];
+  }
+  if (sovereign) {
+    // One fragment per active tool, named through {{oc:tool:current}} (openclaw#1321): the
+    // stock text's single combined line has no sovereign counterpart.
+    return active.flatMap((tool) => {
+      const body = sovereign.slot("tool-section.d/media-dedupe.md", { "tool:current": tool });
+      return body ? [body] : [];
+    });
   }
   const names = active.map((tool) => `\`${tool}\``).join("/");
   return [

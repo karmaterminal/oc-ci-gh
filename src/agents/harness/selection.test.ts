@@ -117,9 +117,12 @@ import {
 } from "./selection.js";
 import { registerSelectionQueueInputCases } from "./selection.queue-input.cases.js";
 import {
+  agentModelRuntimeConfig,
   createHarnessAttemptParams,
   createAttemptResult,
   createHarnessCompactionFixture,
+  groupDenyAllConfig,
+  groupSenderDenyAllConfig,
   privateHarnessParamCases,
   withOwnedHarnessGeneration,
 } from "./selection.test-support.js";
@@ -379,6 +382,7 @@ function registerSuccessfulCodexHarness(): void {
   });
 }
 
+<<<<<<< ours
 function groupSenderDenyAllConfig(): OpenClawConfig {
   return {
     channels: {
@@ -409,36 +413,45 @@ function groupDenyAllConfig(): OpenClawConfig {
   } as OpenClawConfig;
 }
 
-function providerRuntimeConfig(provider: string, runtime: string): OpenClawConfig {
-  return configFor(provider, "https://api.openai.com/v1", {
-    agentRuntime: { id: runtime },
-  });
-}
-
-function agentModelRuntimeConfig(
-  modelRef: string,
-  runtime: string,
-  agentId?: string,
-): OpenClawConfig {
-  if (agentId) {
-    return {
-      agents: {
-        entries: {
-          main: {},
-          [agentId]: { models: { [modelRef]: { agentRuntime: { id: runtime } } } },
-        },
-      },
-    } as OpenClawConfig;
-  }
+||||||| base
+function groupSenderDenyAllConfig(): OpenClawConfig {
+  // Mirrors Telegram sender policy shape used when selection must preserve
+  // channel/group sender tool constraints across fallback attempts.
   return {
-    agents: {
-      defaults: {
-        models: {
-          [modelRef]: { agentRuntime: { id: runtime } },
+    channels: {
+      telegram: {
+        groups: {
+          "test-deny-room": {
+            toolsBySender: {
+              "id:test-denied-sender": { deny: ["*"] },
+            },
+          },
         },
       },
     },
   } as OpenClawConfig;
+}
+
+function groupDenyAllConfig(): OpenClawConfig {
+  return {
+    channels: {
+      telegram: {
+        groups: {
+          "test-deny-room": {
+            tools: { deny: ["*"] },
+          },
+        },
+      },
+    },
+  } as OpenClawConfig;
+}
+
+=======
+>>>>>>> theirs
+function providerRuntimeConfig(provider: string, runtime: string): OpenClawConfig {
+  return configFor(provider, "https://api.openai.com/v1", {
+    agentRuntime: { id: runtime },
+  });
 }
 
 const maybeCompactAgentHarnessSession = createHarnessCompactionFixture(() => ({
@@ -2884,5 +2897,48 @@ describe("selectAgentHarness", () => {
         agentHarnessRuntimeOverride: "google-gemini-cli",
       }),
     ).toThrow('Requested agent harness "google-gemini-cli" is not registered');
+  });
+});
+describe("runAgentHarnessAttempt sovereign prompt route admission", () => {
+  // The agent switch alone decides admission; no generation is read before the refusal.
+  const sovereignRuntimeConfig = (runtime: string) =>
+    ({
+      ...providerRuntimeConfig("codex", runtime),
+      agents: { entries: { main: { sovereignPrompts: { mode: "enforce" } } } },
+    }) as OpenClawConfig;
+  const ringZero = {
+    toolsAllow: ["openclaw"],
+    systemAgentTool: { surface: "cli", proposalRef: {}, directiveRef: {} },
+  };
+
+  it.each([
+    ["copilot", {}, "copilot"],
+    ["codex", { promptMode: "none" }, "codex:none"],
+    ["codex", ringZero, "codex:ring-zero"],
+  ] as const)(
+    "refuses an enforce agent's %s run before the harness runs (%j)",
+    async (runtime, extra, route) => {
+      const runAttempt = vi.fn<AgentHarness["runAttempt"]>(async () =>
+        createAttemptResult(runtime),
+      );
+      registerHarness({ id: runtime, runAttempt });
+      const params = Object.assign(createAttemptParams(sovereignRuntimeConfig(runtime)), extra);
+
+      await expect(runAgentHarnessAttempt(params)).rejects.toMatchObject({
+        name: "SovereignPromptRefusal",
+        code: "route_unconverted",
+        details: { route },
+      });
+      expect(runAttempt).not.toHaveBeenCalled();
+    },
+  );
+
+  it("admits an enforce agent's ordinary Codex thread, whose base carries its text", async () => {
+    const runAttempt = vi.fn<AgentHarness["runAttempt"]>(async () => createAttemptResult("codex"));
+    registerHarness({ id: "codex", runAttempt });
+
+    await runAgentHarnessAttempt(createAttemptParams(sovereignRuntimeConfig("codex")));
+
+    expect(runAttempt).toHaveBeenCalledOnce();
   });
 });

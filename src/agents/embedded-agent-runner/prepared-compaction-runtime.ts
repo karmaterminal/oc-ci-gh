@@ -49,10 +49,20 @@ import {
 import { prepareRunSessionPermissionPolicy } from "../session-permission-policy.js";
 import { isSessionProjectMoveEligible } from "../session-project-guidance.js";
 import { resolveRuntimeShell } from "../shell-utils.js";
+<<<<<<< ours
 import {
   buildConfiguredAgentSystemPrompt,
   callableAgentToolNames,
 } from "../system-prompt-config.js";
+||||||| base
+import { buildConfiguredAgentSystemPrompt } from "../system-prompt-config.js";
+=======
+import {
+  assertSovereignSpansIntact,
+  type SovereignPromptSpans,
+} from "../sovereign-prompts/runtime.js";
+import { buildConfiguredAgentSystemPrompt } from "../system-prompt-config.js";
+>>>>>>> theirs
 import { resolveRuntimeAgentName } from "../system-prompt-params.js";
 import { toolPolicyRestrictsTools } from "../tool-policy.js";
 import {
@@ -574,7 +584,11 @@ export async function buildPreparedCompactionRuntime(
     const preparedTtsPreferences =
       promptMode === "full" ? await prepareTtsPreferences() : undefined;
     const buildSystemPromptText = async () => {
+      const rendered: { sovereignSpans?: SovereignPromptSpans } = {};
       const builtSystemPrompt = await buildConfiguredAgentSystemPrompt({
+        onRenderedSovereignSpans: (spans) => {
+          rendered.sovereignSpans = spans;
+        },
         preparedTtsPreferences,
         config: params.config,
         preparedModelRuntime: params.preparedModelRuntime,
@@ -609,7 +623,7 @@ export async function buildPreparedCompactionRuntime(
         promptContribution,
         nativeCommandGuidanceLines,
       });
-      return transformProviderSystemPrompt({
+      const transformed = transformProviderSystemPrompt({
         provider,
         config: params.config,
         workspaceDir: effectiveWorkspace,
@@ -618,6 +632,10 @@ export async function buildPreparedCompactionRuntime(
           systemPrompt: builtSystemPrompt,
         },
       });
+      if (rendered.sovereignSpans) {
+        assertSovereignSpansIntact(transformed, rendered.sovereignSpans.instances);
+      }
+      return { text: transformed, sovereignSpans: rendered.sovereignSpans };
     };
 
     return {

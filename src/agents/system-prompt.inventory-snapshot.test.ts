@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import type { OpenClawConfig } from "../config/types.openclaw.js";
+import { buildConfiguredAgentSystemPrompt } from "./system-prompt-config.js";
+import { buildAgentHarnessBasePrompt } from "./system-prompt-harness-base.js";
 import { PROMPT_BUDGET_BYTES, SYSTEM_PROMPT_SECTIONS } from "./system-prompt-manifest.js";
 import {
   buildAgentSystemPrompt,
   measureAgentSystemPromptSections,
   type AgentSystemPromptParams,
 } from "./system-prompt.js";
+import type { PromptMode } from "./system-prompt.types.js";
 
 const SNAPSHOT_DIR = "../../test/fixtures/agents/prompt-snapshots/system-prompt";
 
@@ -132,7 +136,68 @@ const configuredParams: AgentSystemPromptParams = {
   },
 };
 
+// A config with no `sovereignPrompts` key, rendered through the two production chokepoints.
+// These bytes were recorded at cont-v9 56ecbf6e, before the #1001 re-port: with the key
+// absent, the ported builders must render them unchanged.
+const chokepointConfig = {
+  agents: { entries: { main: { agentDir: "/openclaw-inventory/agents/main" } } },
+} as OpenClawConfig;
+const chokepointTools = ["exec", "read", "process", "sessions_spawn", "image_generate", "gateway"];
+const providerContribution = {
+  stablePrefix: "Provider stable prefix.",
+  dynamicSuffix: "Provider dynamic suffix.",
+  sectionOverrides: {
+    interaction_style: "## Interaction Style\nProvider style.",
+    execution_bias: "## Execution Bias\nProvider bias.",
+    tool_call_style: "## Tool Call Style\nProvider tool style.",
+  },
+};
+const promptModes: PromptMode[] = ["full", "minimal", "none"];
+const labelled = (label: string, text: string) => `===== ${label}\n${text}\n`;
+
 describe("system prompt inventory snapshots", () => {
+  it("renders the configured builder's bytes with sovereignPrompts absent", async () => {
+    const renders: string[] = [];
+    for (const promptMode of promptModes) {
+      for (const agentId of ["main", undefined]) {
+        for (const overrides of [false, true]) {
+          for (const files of [false, true]) {
+            const text = await buildConfiguredAgentSystemPrompt({
+              config: chokepointConfig,
+              agentId,
+              workspaceDir: "/workspace",
+              toolNames: chokepointTools,
+              promptMode,
+              runtimeInfo: { model: "openai/gpt-fixture" },
+              preparedTtsPreferences: { machinePrefsPath: "/openclaw-inventory/tts.json" },
+              ...(overrides ? { promptContribution: providerContribution } : {}),
+              ...(files ? { contextFiles: configuredParams.contextFiles } : {}),
+            });
+            const label = `mode=${promptMode} agent=${agentId ?? "-"} overrides=${overrides} files=${files}`;
+            renders.push(labelled(label, text));
+          }
+        }
+      }
+    }
+    await expect(renders.join("\n")).toMatchFileSnapshot(`${SNAPSHOT_DIR}/configured-builder.txt`);
+  });
+
+  it("renders the harness base's bytes with sovereignPrompts absent", async () => {
+    const renders: string[] = [];
+    for (const promptMode of promptModes) {
+      for (const overrides of [false, true]) {
+        const text = buildAgentHarnessBasePrompt({
+          config: chokepointConfig,
+          toolNames: chokepointTools,
+          promptMode,
+          ...(overrides ? { promptContribution: providerContribution } : {}),
+        });
+        renders.push(labelled(`mode=${promptMode} overrides=${overrides}`, text));
+      }
+    }
+    await expect(renders.join("\n")).toMatchFileSnapshot(`${SNAPSHOT_DIR}/harness-base.txt`);
+  });
+
   it("renders the fresh-install prompt", async () => {
     await expect(buildAgentSystemPrompt(freshParams)).toMatchFileSnapshot(
       `${SNAPSHOT_DIR}/fresh.txt`,

@@ -70,10 +70,12 @@ export function fingerprintCodexThreadPolicy(params: {
     .digest("hex")}`;
 }
 
+/** `assertInstructions` sees the exact text before it is written (the sovereign handoff check). */
 export async function refreshCodexThreadPolicy(
   params: CodexThreadHandoffParams & {
     developerInstructions: string;
     managedCollaboration?: boolean;
+    assertInstructions?: (text: string) => void;
   },
 ): Promise<void> {
   const notice =
@@ -81,10 +83,10 @@ export async function refreshCodexThreadPolicy(
   const collaborationNotice = params.managedCollaboration
     ? "All earlier collaboration-mode instructions are withdrawn; use the collaboration policy below.\n\n"
     : "";
-  await injectCodexThreadDeveloperHandoff(
-    params,
-    notice + collaborationNotice + params.developerInstructions,
-  );
+  // The check reads the whole text the thread receives, both notices included (openclaw#1321).
+  const text = notice + collaborationNotice + params.developerInstructions;
+  params.assertInstructions?.(text);
+  await injectCodexThreadDeveloperHandoff(params, text);
 }
 
 export function assertCodexNativeContextFallbackAllowed(

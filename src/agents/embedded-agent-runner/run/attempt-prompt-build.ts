@@ -30,6 +30,7 @@ import type { RuntimeContextFragment } from "../../internal-runtime-context.js";
 import { buildRuntimeFactsContext, omitCarriedSnapshots } from "../../runtime-facts-prompt.js";
 import type { AgentMessage } from "../../runtime/index.js";
 import type { AgentSession, SessionManager } from "../../sessions/index.js";
+import { assertSovereignPromptNotReplaced } from "../../sovereign-prompts/runtime.js";
 import {
   appendModelIdentitySystemPrompt,
   buildModelIdentityPromptLine,
@@ -312,6 +313,7 @@ export async function prepareEmbeddedAttemptPromptAssembly(input: {
     effectivePrompt = `${effectivePrompt}\n\n${promptBuildAppendContext}`;
   }
   const legacySystemPrompt = normalizeOptionalString(hookResult?.systemPrompt) ?? "";
+<<<<<<< ours
   const { prependSystemContext, appendSystemContext } = hookResult ?? {};
   const model = input.runtimeModel;
   const compose = (prompt: string) => {
@@ -334,6 +336,15 @@ export async function prepareEmbeddedAttemptPromptAssembly(input: {
   };
   if (input.pinnedSystemPrompt === undefined) {
     input.registerSystemPromptTransform?.(compose, { replacesBase: Boolean(legacySystemPrompt) });
+||||||| base
+  if (legacySystemPrompt) {
+    setSystemPrompt(legacySystemPrompt);
+=======
+  if (legacySystemPrompt) {
+    // Before any send, trajectory write or hook echo; prepend and append stay allowed.
+    assertSovereignPromptNotReplaced(attempt.config, input.sessionAgentId, "before_prompt_build");
+    setSystemPrompt(legacySystemPrompt);
+>>>>>>> theirs
   }
   const composedSystemPrompt =
     input.pinnedSystemPrompt ??

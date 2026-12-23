@@ -37,11 +37,20 @@ import { formatParticipationAccessNote } from "../../participation-ceiling.js";
 import { prepareProjectMemoryBootstrap } from "../../project-memory-bootstrap.js";
 import { resolveAgentPromptSurfaceForSessionKey } from "../../prompt-surface.js";
 import { resolveAgentRuntimePrompt } from "../../runtime-prompt.js";
+<<<<<<< ours
 import { withSubagentStandingInstructions } from "../../subagents/spawn/subagent-session-instructions.js";
 import {
   callableAgentToolNames,
   type buildConfiguredAgentSystemPrompt,
 } from "../../system-prompt-config.js";
+||||||| base
+import { buildSubagentStandingInstructions } from "../../subagents/spawn/subagent-system-prompt.js";
+import type { buildConfiguredAgentSystemPrompt } from "../../system-prompt-config.js";
+=======
+import { resolveSovereignPromptSnapshot } from "../../sovereign-prompts/runtime.js";
+import { buildSubagentStandingInstructions } from "../../subagents/spawn/subagent-system-prompt.js";
+import type { buildConfiguredAgentSystemPrompt } from "../../system-prompt-config.js";
+>>>>>>> theirs
 import { stripSubagentLaunchPolicy } from "../../system-prompt-continuation.js";
 import { buildSystemPromptReport, measureSystemPromptText } from "../../system-prompt-report.js";
 import { toolPolicyRestrictsTools } from "../../tool-policy.js";
@@ -513,6 +522,13 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
   params.setup.recordPrepWait?.("system-prompt.render", renderStartedAt);
   let currentTurnEnvironment = attemptSystemPrompt.turnEnvironment;
   assertPreparationCurrent();
+  // The spans of the render whose sections the applied prompt carries; a refresh re-renders.
+  let appliedSovereignSpans = attemptSystemPrompt.sovereignSpans;
+  // The render already refused an agent without a loaded snapshot; this reads the receipt.
+  const sovereignSnapshot = resolveSovereignPromptSnapshot({
+    config: attempt.config,
+    agentId: params.setup.sessionAgentId,
+  });
   phases.mark("attempt.system-prompt.report");
   const reportInputs: Parameters<typeof buildSystemPromptReport>[0] = {
     source: "run",
@@ -535,6 +551,8 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
     skillsPrompt: attemptSystemPrompt.skillsPrompt,
     tools: params.effectiveTools,
     catalogEntries: params.toolSearchCatalogRef?.current?.entries,
+    // The snapshot's JSON is its content-free receipt (§ 1.6).
+    ...(sovereignSnapshot ? { sovereign: sovereignSnapshot.toJSON() } : {}),
   };
   const systemPromptReport = buildSystemPromptReport(reportInputs);
   params.setup.prepStages?.mark("system-prompt");
@@ -565,6 +583,7 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
     systemPromptReport,
     projectMemoryBudget,
     systemPromptText: attemptSystemPrompt.systemPrompt,
+<<<<<<< ours
     get promptCapabilityToolNames() {
       return readPromptCapabilities();
     },
@@ -604,6 +623,12 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
         }
       }
     },
+||||||| base
+    // Current run facts belong beside their turn, not ahead of all prior history.
+=======
+    sovereignSpans: () => appliedSovereignSpans,
+    // Current run facts belong beside their turn, not ahead of all prior history.
+>>>>>>> theirs
     get runtimeContextFragments(): RuntimeContextFragment[] {
       const cacheReadFork =
         attempt.sessionForkRequest?.cachedReply === true ||
@@ -711,9 +736,14 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
             (prompt, transform) => transform(prompt),
             nextSystemPrompt.systemPrompt,
           );
+<<<<<<< ours
           const systemPrompt = permissionNotice ? `${composed}\n\n${permissionNotice}` : composed;
           reportInputs.systemPrompt = systemPrompt.trim();
           reportInputs.skillsPrompt = nextSystemPrompt.skillsPrompt;
+||||||| base
+=======
+          appliedSovereignSpans = nextSystemPrompt.sovereignSpans;
+>>>>>>> theirs
           Object.assign(
             systemPromptReport,
             buildSystemPromptReport({

@@ -14,6 +14,7 @@ import { wrapPluginSystemContextSection } from "../hook-system-context-boundary.
 import { resolvePluginTurnContext } from "../plugin-turn-context.js";
 import { pendingUpdateExecHint } from "../runtime-facts-prompt.js";
 import type { AgentMessage } from "../runtime/index.js";
+import { assertSovereignPromptNotReplaced } from "../sovereign-prompts/runtime.js";
 import { buildAgentHookContext, type AgentHarnessHookContext } from "./hook-context.js";
 import { settlePromptToolNarrowing } from "./prompt-tool-narrowing.js";
 
@@ -144,6 +145,15 @@ export async function resolveAgentHarnessBeforePromptBuildResult(params: {
       : undefined;
   const replacementSystemPrompt = promptBuildResult?.systemPrompt;
   const systemPromptReplaced = typeof replacementSystemPrompt === "string";
+  if (systemPromptReplaced) {
+    // A replacement here withdraws the harness base too (Codex `baseInstructions`); outside
+    // the hook's catch, so the refusal fails the run instead of being logged and dropped.
+    assertSovereignPromptNotReplaced(
+      params.ctx.config,
+      params.ctx.agentId,
+      "harness_before_prompt_build",
+    );
+  }
   const systemPrompt = systemPromptReplaced ? replacementSystemPrompt : developerInstructions;
   const promptPrefix = joinPresentTextSegments([
     turnContext.prependContext,

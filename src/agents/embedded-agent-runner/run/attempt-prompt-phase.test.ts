@@ -573,6 +573,7 @@ describe("runEmbeddedAttemptPromptPhase", () => {
     ]);
   });
 
+<<<<<<< ours
   it("withholds llm_input and model submission when the notice handoff fails", async () => {
     const { input, promptState } = createFixture();
     const { observeEmbeddedAttemptPrompt } = await vi.importActual<
@@ -596,6 +597,27 @@ describe("runEmbeddedAttemptPromptPhase", () => {
     expect(mocks.submitPrompt).not.toHaveBeenCalled();
   });
 
+||||||| base
+=======
+  it("never prepares the Google prompt cache for a run that carries sovereign spans", async () => {
+    // The cache would send the stable prompt in its own request, outside the request check.
+    const fixture = createFixture();
+    Object.assign(fixture.input.prepared.systemPrompt, {
+      sovereignSpans: () => ({
+        agentId: "main",
+        setDigest: "0".repeat(64),
+        instances: ["Sovereign identity."],
+      }),
+    });
+
+    await runEmbeddedAttemptPromptPhase(fixture.input, fixture.promptState);
+
+    expect(fixture.readState().promptError).toBeNull();
+    expect(mocks.prepareGooglePromptCache).not.toHaveBeenCalled();
+    expect(mocks.submitPrompt).toHaveBeenCalledTimes(1);
+  });
+
+>>>>>>> theirs
   it("honors a tool-policy failure published during prompt assembly", async () => {
     const fixture = createFixture();
     const failure = new Error("explicit tool allowlist is empty");

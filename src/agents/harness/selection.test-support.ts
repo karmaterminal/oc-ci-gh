@@ -100,3 +100,63 @@ export const privateHarnessParamCases = [
   { field: "onCompactionRequestBudget", value: () => undefined },
   { field: "prepareContinuationRetryCount", value: () => undefined },
 ] as const;
+
+// Config fixtures shared by the selection tests (selection.test.ts; split for max-lines).
+
+export function groupSenderDenyAllConfig(): OpenClawConfig {
+  // Mirrors Telegram sender policy shape used when selection must preserve
+  // channel/group sender tool constraints across fallback attempts.
+  return {
+    channels: {
+      telegram: {
+        groups: {
+          "test-deny-room": {
+            toolsBySender: {
+              "id:test-denied-sender": { deny: ["*"] },
+            },
+          },
+        },
+      },
+    },
+  } as OpenClawConfig;
+}
+
+export function groupDenyAllConfig(): OpenClawConfig {
+  return {
+    channels: {
+      telegram: {
+        groups: {
+          "test-deny-room": {
+            tools: { deny: ["*"] },
+          },
+        },
+      },
+    },
+  } as OpenClawConfig;
+}
+
+export function agentModelRuntimeConfig(
+  modelRef: string,
+  runtime: string,
+  agentId?: string,
+): OpenClawConfig {
+  if (agentId) {
+    return {
+      agents: {
+        entries: {
+          main: {},
+          [agentId]: { models: { [modelRef]: { agentRuntime: { id: runtime } } } },
+        },
+      },
+    } as OpenClawConfig;
+  }
+  return {
+    agents: {
+      defaults: {
+        models: {
+          [modelRef]: { agentRuntime: { id: runtime } },
+        },
+      },
+    },
+  } as OpenClawConfig;
+}

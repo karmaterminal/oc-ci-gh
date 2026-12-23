@@ -151,3 +151,9 @@ Put the frozen evidence on `settledAttempt.settledTurnFinalizationContext`:
 - Command-only harnesses must keep the attributed assistant tool-call entry in `messagesSnapshot`.
 
 To delay capture, await the optional `attempt.onSettledTurn(settledAttempt, captureContext)` after mirroring and before you release the attempt's binding. Core calls `captureContext` only when it needs the evidence. `captureContext` returns the same context union and must check that the attempt is still active. Do not keep it after the callback.
+
+For an agent whose sovereign prompts are `enforce`, OpenClaw never calls
+`finalizeSettledTurn`: the finalization prompt is code-owned and carries none of
+the agent's files, so core refuses before preparing it, on every harness, and the
+run ends with the same incomplete-turn error. See
+[Sovereign prompts CLI](/cli/sovereign) for the route ids.
