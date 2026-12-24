@@ -1106,7 +1106,7 @@ describe("a bracket election that an earlier build's bare row leaves unproven", 
         "node",
         [
           "--import",
-          "./scripts/tsx.mjs",
+          "tsx",
           "-e",
           `import path from "node:path"; import { pathToFileURL } from "node:url";
          const { setRuntimeConfigSnapshot } = await import(pathToFileURL(path.join(process.cwd(), "src/config/runtime-snapshot.ts")).href);
@@ -1202,7 +1202,7 @@ describe("a bracket election that an earlier build's bare row leaves unproven", 
         "node",
         [
           "--import",
-          "./scripts/tsx.mjs",
+          "tsx",
           "-e",
           `import path from "node:path"; import { pathToFileURL } from "node:url";
          const { setRuntimeConfigSnapshot } = await import(pathToFileURL(path.join(process.cwd(), "src/config/runtime-snapshot.ts")).href);
@@ -1254,7 +1254,7 @@ describe("a bracket election that an earlier build's bare row leaves unproven", 
         "node",
         [
           "--import",
-          "./scripts/tsx.mjs",
+          "tsx",
           "-e",
           `import path from "node:path"; import { pathToFileURL } from "node:url";
          const { setRuntimeConfigSnapshot } = await import(pathToFileURL(path.join(process.cwd(), "src/config/runtime-snapshot.ts")).href);
@@ -1334,7 +1334,7 @@ describe("a bracket election that an earlier build's bare row leaves unproven", 
         "node",
         [
           "--import",
-          "./scripts/tsx.mjs",
+          "tsx",
           "-e",
           `import path from "node:path"; import { pathToFileURL } from "node:url";
          const { setRuntimeConfigSnapshot } = await import(pathToFileURL(path.join(process.cwd(), "src/config/runtime-snapshot.ts")).href);
@@ -1385,7 +1385,7 @@ describe("a bracket election that an earlier build's bare row leaves unproven", 
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { pathToFileURL } from "node:url";
          const { setRuntimeConfigSnapshot } = await import(pathToFileURL(path.join(process.cwd(), "src/config/runtime-snapshot.ts")).href);

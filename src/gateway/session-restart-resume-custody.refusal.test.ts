@@ -498,7 +498,7 @@ it("does not debit a replacement requester when another process replaces the ses
             "node",
             [
               "--import",
-              "./scripts/tsx.mjs",
+              "tsx",
               "-e",
               `import path from "node:path"; import { pathToFileURL } from "node:url";
                const { resolveSessionStorePathCore } = await import(pathToFileURL(path.join(process.cwd(), "src/config/sessions/paths.ts")).href);
@@ -853,7 +853,7 @@ it.for([
         "node",
         [
           "--import",
-          "./scripts/tsx.mjs",
+          "tsx",
           "-e",
           `import path from "node:path"; import { DatabaseSync } from "node:sqlite"; import { pathToFileURL } from "node:url";
            const { resolveSessionStorePathCore } = await import(pathToFileURL(path.join(process.cwd(), "src/config/sessions/paths.ts")).href);
@@ -1155,7 +1155,7 @@ it("pays a real-registered named requester once (1000->1500) and preserves true 
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { DatabaseSync } from "node:sqlite"; import { pathToFileURL } from "node:url";
          const { setRuntimeConfigSnapshot } = await import(pathToFileURL(path.join(process.cwd(), "src/config/runtime-snapshot.ts")).href);
@@ -1313,7 +1313,7 @@ it(
         "node",
         [
           "--import",
-          "./scripts/tsx.mjs",
+          "tsx",
           "-e",
           `import path from "node:path"; import { DatabaseSync } from "node:sqlite"; import { pathToFileURL } from "node:url";
          const { setRuntimeConfigSnapshot } = await import(pathToFileURL(path.join(process.cwd(), "src/config/runtime-snapshot.ts")).href);
@@ -1512,7 +1512,7 @@ it(
         "node",
         [
           "--import",
-          "./scripts/tsx.mjs",
+          "tsx",
           "-e",
           `import path from "node:path"; import { DatabaseSync } from "node:sqlite"; import { pathToFileURL } from "node:url";
          const { setRuntimeConfigSnapshot } = await import(pathToFileURL(path.join(process.cwd(), "src/config/runtime-snapshot.ts")).href);
@@ -1682,7 +1682,7 @@ it("closes A7 findings: first-hop recovery recovers admitted chain and refuses r
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { DatabaseSync } from "node:sqlite"; import { pathToFileURL } from "node:url";
          const { setRuntimeConfigSnapshot } = await import(pathToFileURL(path.join(process.cwd(), "src/config/runtime-snapshot.ts")).href);
@@ -1955,7 +1955,7 @@ it("closes A8 ledger findings: A1 holds notice for unmarked legacy run without r
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { pathToFileURL } from "node:url";
          const { setRuntimeConfigSnapshot } = await import(pathToFileURL(path.join(process.cwd(), "src/config/runtime-snapshot.ts")).href);
@@ -2007,7 +2007,7 @@ it("closes A9 ledger findings: A3/A4 durable retry + cold restart, A5 decode rou
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { pathToFileURL } from "node:url";
          const imp = (p) => import(pathToFileURL(path.join(process.cwd(), p)).href);
@@ -2223,7 +2223,7 @@ it("closes A10 ledger findings: A1 rejects chain-only change on ordinary notice,
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { pathToFileURL } from "node:url";
          const imp = (p) => import(pathToFileURL(path.join(process.cwd(), p)).href);
@@ -2340,7 +2340,7 @@ it("closes A11 ledger findings: A1 uses fresh durable requester read before noti
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { pathToFileURL } from "node:url";
          import { readFileSync } from "node:fs";
@@ -2458,7 +2458,7 @@ it("closes A12 ledger findings: A1 enforces original chainId at final PreparedSe
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { pathToFileURL } from "node:url";
          const imp = (p) => import(pathToFileURL(path.join(process.cwd(), p)).href);
@@ -2578,7 +2578,7 @@ it("closes A13 ledger findings: A1 never steers expectedRequesterTarget completi
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { pathToFileURL } from "node:url";
          import { readFileSync } from "node:fs";
@@ -2655,7 +2655,7 @@ it("closes A14 ledger findings: holds surviving-child legacy 23-token scalar on 
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { pathToFileURL } from "node:url";
          const imp = (p) => import(pathToFileURL(path.join(process.cwd(), p)).href);
@@ -2770,7 +2770,7 @@ it("closes A15 ledger findings: holds surviving-child 23-token legacy scalar whe
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { pathToFileURL } from "node:url";
          const imp = (p) => import(pathToFileURL(path.join(process.cwd(), p)).href);
@@ -2912,7 +2912,7 @@ it("closes Cael/Elliott scalar-origin ruling: child chain B never authorizes cha
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { pathToFileURL } from "node:url";
          const imp = (p) => import(pathToFileURL(path.join(process.cwd(), p)).href);
@@ -3091,7 +3091,7 @@ it("closes A17 ledger findings: P1a holds pending legacy scalar, P1b holds legac
       "node",
       [
         "--import",
-        "./scripts/tsx.mjs",
+        "tsx",
         "-e",
         `import path from "node:path"; import { pathToFileURL } from "node:url";
          const imp = (p) => import(pathToFileURL(path.join(process.cwd(), p)).href);
