@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 type GatewayRequest = {
   method?: string;
@@ -403,6 +403,7 @@ vi.mock("./runtime-plugins.js", () => ({
   loadAgentRuntimePluginRegistryHandle: vi.fn(),
 }));
 
+import { warmChildSourceCache } from "../auto-reply/continuation/child-source-cache.test-support.js";
 import {
   maintainContinuationCustody,
   runContinuationCustodyBoot,
@@ -810,6 +811,17 @@ async function seedRequesterSession(requester: Requester) {
 }
 
 describe("a bracket election that an earlier build's bare row leaves unproven", () => {
+  beforeAll(
+    () =>
+      warmChildSourceCache([
+        "src/auto-reply/continuation/custody-boot.ts",
+        "src/infra/database-engine/postgres-catalog.ts",
+        "src/state/openclaw-state-db-maintenance.ts",
+        "src/state/state-upgrade-startup.ts",
+      ]),
+    150_000,
+  );
+
   beforeEach(async () => {
     gatewayState.runCounter = 0;
     gatewayState.waitResults.clear();

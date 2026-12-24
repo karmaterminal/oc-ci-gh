@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, expect, it, vi, type MockInstance } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi, type MockInstance } from "vitest";
 import * as continuationAccounting from "../agents/subagent-announce.continuation.accounting.js";
 import { createSubagentRunRecord } from "../agents/subagent-test-fixtures.test-helpers.js";
 import { subagentRuns } from "../agents/subagents/registry/subagent-registry-memory.js";
@@ -13,6 +13,7 @@ import { clearSubagentRunsReadCacheForTest } from "../agents/subagents/registry/
 import { initSubagentRegistry } from "../agents/subagents/registry/subagent-registry.js";
 import { resetSubagentRegistryForTests } from "../agents/subagents/registry/subagent-registry.test-helpers.js";
 import type { SubagentRunRecord } from "../agents/subagents/registry/subagent-registry.types.js";
+import { warmChildSourceCache } from "../auto-reply/continuation/child-source-cache.test-support.js";
 import {
   resolveCompletionRequesterContinuationChainId,
   UNNAMED_ROOT_REQUESTER_CHAIN_ID,
@@ -33,6 +34,19 @@ import * as operatorRecovery from "./operator-run-recovery.js";
 import { createContext } from "./server-plugin-in-process-dispatch.test-support.js";
 import { prepareRestartCompletionCustody } from "./session-restart-resume-custody.js";
 import { prepareRestartStores } from "./session-restart-resume-discovery.js";
+
+beforeAll(
+  () =>
+    warmChildSourceCache([
+      "src/agents/subagent-announce.continuation.runtime.ts",
+      "src/agents/subagent-test-fixtures.test-helpers.ts",
+      "src/agents/tools/sessions-send-reply-flow.ts",
+      "src/auto-reply/continuation/custody-boot.ts",
+      "src/auto-reply/continuation/delegate-dispatch-recovery.ts",
+      "src/gateway/server-methods/agent-subagent-registration.ts",
+    ]),
+  150_000,
+);
 
 let restore: MockInstance<typeof operatorRecovery.restoreGatewayQueuedOperatorRecovery>;
 beforeEach(() => {
