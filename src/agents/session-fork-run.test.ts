@@ -403,7 +403,10 @@ it("refuses a sovereign prompt agent's fork at admission (#1321)", async () => {
     details: { route: "openclaw:session-fork" },
   });
   // The same source and tools are admitted for an off agent.
-  await expect(fork(groupTools([]))).resolves.toEqual({ workspaceDir: state.workspaceDir });
+  await expect(fork(groupTools([]))).resolves.toEqual({
+    workspaceDir: state.workspaceDir,
+    tools,
+  });
 });
 
 describe("assertSessionForkRunSucceeded", () => {

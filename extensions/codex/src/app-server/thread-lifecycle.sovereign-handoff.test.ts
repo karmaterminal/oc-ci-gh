@@ -434,7 +434,6 @@ describe.skipIf(process.platform === "win32")("Codex route: sovereign handoff ch
       "thread/read",
       "thread/unsubscribe",
       "thread/resume",
-      "thread/inject_items",
     ]);
     expect(sent(request, "thread/resume")[0]?.baseInstructions).toContain(IDENTITY);
     expect(resumed.sovereignReceipt?.verification).toEqual(verification("thread/resume"));
@@ -872,12 +871,7 @@ describe.skipIf(process.platform === "win32")("Codex route: sovereign handoff ch
 
       const resumed = await start(client, input, remote);
 
-      expect(methods(request)).toEqual([
-        ...PREFLIGHT,
-        "thread/read",
-        "thread/resume",
-        "thread/inject_items",
-      ]);
+      expect(methods(request)).toEqual([...PREFLIGHT, "thread/read", "thread/resume"]);
       expect(resumed.sovereignReceipt).toBeUndefined();
     });
   });
