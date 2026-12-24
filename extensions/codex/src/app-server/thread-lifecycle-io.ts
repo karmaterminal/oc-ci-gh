@@ -48,6 +48,10 @@ import {
   fingerprintCodexThreadConfig,
   readActiveCodexTurnIdsFromResume,
 } from "./thread-fingerprints.js";
+import type {
+  CodexResumeThreadContext,
+  CodexStartThreadContext,
+} from "./thread-lifecycle-contexts.js";
 import {
   CodexThreadBindingConflictError,
   CodexThreadClientReplacementError,
@@ -63,9 +67,7 @@ import {
 import { recordCodexThreadReady } from "./thread-lifecycle-timing.js";
 import type {
   CodexAppServerThreadLifecycleBinding,
-  CodexResumeThreadContext,
   CodexStartOrResumeThreadParams,
-  CodexStartThreadContext,
   CodexThreadResumePreparation,
 } from "./thread-lifecycle-types.js";
 import { resolveCodexAppServerModelProvider } from "./thread-model-selection.js";
