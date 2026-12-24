@@ -150,22 +150,21 @@ export async function prepareAgentWorkspaceContext(
       memoryRecallInstructions = recall;
     }
   }
+  const personalUserInstructions = personaFiles.some((file) => file.personalUser === true)
+    ? resolvePersonalUserInstructions(params)
+    : undefined;
   return {
     bootstrapFiles,
     contextFiles,
     instructionSnapshot,
     personaFiles,
-    personaInstructions: renderPersonaInstructions(
-      personaFiles,
-      personaFiles.some((file) => file.personalUser === true)
-        ? resolvePersonalUserInstructions(params)
-        : undefined,
-    ),
+    personaInstructions: renderPersonaInstructions(personaFiles, personalUserInstructions),
     sharedPersonaInstructions: renderPersonaInstructions(
       personaFiles.filter((file) => file.personalUser !== true),
     ),
     personalPersonaInstructions: renderPersonaInstructions(
       personaFiles.filter((file) => file.personalUser === true),
+      personalUserInstructions,
     ),
     promptContextFiles,
     memoryReferenceFiles,

@@ -76,6 +76,7 @@ it("orders personal instructions in a remapped workspace", async () => {
     expect(personal).not.toContain("Shared preferences.");
     expect(personal.includes("<AGENT_SOUL>")).toBe(Boolean(profile));
     expect(personal.includes(`${profile} preferences.`)).toBe(Boolean(profile));
+    expect(personal.includes("belongs to this session")).toBe(Boolean(profile));
     expect(context.personaFiles).toEqual([
       { path: path.join(projectedWorkspace, "SOUL.md"), content: "Agent voice." },
       { path: path.join(projectedWorkspace, "IDENTITY.md"), content: "Agent identity." },
