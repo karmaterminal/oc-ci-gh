@@ -48,7 +48,7 @@ import {
   getIndeterminateAgentDatabaseId,
   getOpenClawDatabaseReadinessFailure,
 } from "../../state/openclaw-database-preflight.js";
-import { assertNoPendingHistoricalUpgradePlanHold } from "../../state/state-upgrade-replay.js";
+import { assertNoPendingHistoricalUpgradePlanHold } from "../../state/state-upgrade-admission.js";
 import { VERSION } from "../../version.js";
 import { measureGatewayBootstrapStep } from "../startup-trace.js";
 import { automaticallyCleanUpdateRecovery } from "./automatic-cleanup.js";

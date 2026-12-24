@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { resolveStateDir } from "../config/paths.js";
 import { hasErrnoCode } from "../infra/errno.js";
 import { UPGRADE_WORK_PREFIX } from "./state-upgrade-receipts.js";
 
@@ -140,17 +139,6 @@ export function inspectPendingHistoricalUpgradePlanHold(stateDir: string): strin
     )
     .join(", ");
   return `HOLD: Historical interrupted copy-and-swap state upgrade plan(s) found (${described}). In-product live database replacement is disabled for this pilot; activation stays stopped with all cached handles untouched and all plan/recovery files preserved. Stop and inhibit relaunch of ALL state-directory users and follow ${MANUAL_OFFLINE_RECOVERY_DOC}.`;
-}
-
-export function assertNoPendingHistoricalUpgradePlanHold(
-  env: NodeJS.ProcessEnv = process.env,
-): void {
-  const historicalHold = inspectPendingHistoricalUpgradePlanHold(
-    path.resolve(resolveStateDir(env)),
-  );
-  if (historicalHold) {
-    throw new Error(historicalHold);
-  }
 }
 
 export async function replayInterruptedStateUpgrade(

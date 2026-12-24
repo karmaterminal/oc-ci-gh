@@ -78,6 +78,15 @@ const ASSETS = [
     exportName: "resolveLauncherConfig",
   },
   {
+    entry: "src/state/state-upgrade-replay.ts",
+    output: "src/state/state-upgrade-hold.generated.ts",
+    constant: "STATE_UPGRADE_HOLD_URL",
+    platform: "node",
+    encoding: "data-url",
+    program: true,
+    exportName: "inspectPendingHistoricalUpgradePlanHold",
+  },
+  {
     entry: "src/cli/update-cli/update-command-native-gate.worker.ts",
     output: "src/cli/update-cli/update-command-native-gate.generated.ts",
     constant: "UPDATE_NATIVE_GATE_SOURCE",
