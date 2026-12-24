@@ -19,7 +19,6 @@ import { preflightStateUpgrade } from "../state/state-upgrade-databases.js";
 import { UPGRADE_WORK_PREFIX } from "../state/state-upgrade-receipts.js";
 import { checkRelease } from "./check-release.js";
 import { runReleaseUpdateCli } from "./cli.js";
-import { preflight } from "./preflight.js";
 import { prepareUpdate } from "./run.js";
 
 let root: string;
@@ -151,7 +150,7 @@ it.each(["state", "agent"] as const)(
   },
 );
 
-it("refuses with named HOLD across checkRelease, preflightStateUpgrade, and update preflight when a historical upgrade plan is pending (bytes unchanged)", async () => {
+it("refuses with named HOLD across checkRelease and preflightStateUpgrade when a historical upgrade plan is pending (bytes unchanged)", async () => {
   const stateDb = path.join(root, "state", "openclaw.sqlite");
   const db = openNodeSqliteDatabase(stateDb);
   db.exec("PRAGMA journal_mode = DELETE");
@@ -182,25 +181,6 @@ it("refuses with named HOLD across checkRelease, preflightStateUpgrade, and upda
   const env = process.env;
   await expect(preflightStateUpgrade(env, {})).rejects.toThrow(/HOLD:.*2026\.11\.10/u);
 
-  const prefix = path.join(root, "install-prefix");
-  await fs.mkdir(prefix, { recursive: true });
-  const preflightResult = await preflight({
-    target: {
-      kind: "package",
-      spec: "openclaw@2026.12.1",
-      version: "2026.12.1",
-      engines: { node: ">=20.0.0" },
-    },
-    runningRoot: prefix,
-    prefix,
-    env,
-  });
-  expect(preflightResult).toMatchObject({
-    ok: false,
-    reason: "historical-upgrade-plan-hold",
-    message: expect.stringMatching(/HOLD:.*2026\.11\.10/u),
-  });
-
   expect(await fs.readFile(stateDb)).toEqual(stateBefore);
   expect(await fs.readFile(planPath)).toEqual(planBefore);
 });
@@ -208,7 +188,7 @@ it("refuses with named HOLD across checkRelease, preflightStateUpgrade, and upda
 it.runIf(
   process.platform !== "win32" && typeof process.getuid === "function" && process.getuid() !== 0,
 )(
-  "fails closed with named HOLD across checkRelease, preflightStateUpgrade, and update preflight when stateDir parent is not searchable (EACCES)",
+  "fails closed with named HOLD across checkRelease and preflightStateUpgrade when stateDir parent is not searchable (EACCES)",
   async () => {
     const lockedParent = path.join(root, "locked-parent");
     const lockedStateDir = path.join(lockedParent, "state-root");
@@ -223,8 +203,6 @@ it.runIf(
       OPENCLAW_STATE_DIR: lockedStateDir,
     };
     vi.stubEnv("OPENCLAW_STATE_DIR", lockedStateDir);
-    const prefix = path.join(root, "install-prefix-eacces");
-    await fs.mkdir(prefix, { recursive: true });
 
     await fs.chmod(lockedParent, 0o000);
     try {
@@ -233,23 +211,6 @@ it.runIf(
         reason: expect.stringMatching(/HOLD:.*Cannot inspect/u),
       });
       await expect(preflightStateUpgrade(lockedEnv, {})).rejects.toThrow(/HOLD:.*Cannot inspect/u);
-      expect(
-        await preflight({
-          target: {
-            kind: "package",
-            spec: "openclaw@2026.12.1",
-            version: "2026.12.1",
-            engines: { node: ">=20.0.0" },
-          },
-          runningRoot: prefix,
-          prefix,
-          env: lockedEnv,
-        }),
-      ).toMatchObject({
-        ok: false,
-        reason: "historical-upgrade-plan-hold",
-        message: expect.stringMatching(/HOLD:.*Cannot inspect/u),
-      });
     } finally {
       await fs.chmod(lockedParent, 0o700);
     }

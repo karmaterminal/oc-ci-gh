@@ -32,10 +32,8 @@ async function nextCommit(prefix: string) {
   if (!root?.startsWith(path.join(await fs.realpath(prefix), "releases") + path.sep)) {
     return null;
   }
-  if (buildId && (await readBuiltGatewayBuildId(root)) !== buildId) {
-    return null;
-  }
-  return readBuiltRuntimeCommit(root);
+  const replaced = buildId && (await readBuiltGatewayBuildId(root)) !== buildId;
+  return replaced ? null : readBuiltRuntimeCommit(root);
 }
 
 export async function prepareGitReinstall(params: {

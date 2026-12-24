@@ -213,7 +213,7 @@ export async function prepareCliDatabaseEngine(argv: string[]): Promise<boolean>
   }
   if (invocation.primary === "doctor") {
     const { assertNoPendingHistoricalUpgradePlanHold } =
-      await import("../state/state-upgrade-replay.js");
+      await import("../state/state-upgrade-admission.js");
     assertNoPendingHistoricalUpgradePlanHold(process.env);
   }
   if (

@@ -1,4 +1,11 @@
+import { STATE_UPGRADE_HOLD_URL } from "../state/state-upgrade-hold.generated.js";
+
 export const LINK_SOURCE = String.raw`
+const { run: inspectHistoricalPlans } = await import(${JSON.stringify(STATE_UPGRADE_HOLD_URL)});
+function refuseHistoricalPlans(stateDir) {
+  const hold = inspectHistoricalPlans(stateDir);
+  if (hold) { console.error(hold); process.exit(1); }
+}
 function switchLink(target) {
   const temporary = path.join(prefix, ".openclaw.release-link-" + process.pid + "-" + Date.now());
   const old = fs.lstatSync(slot, { throwIfNoEntry: false }) ? fs.readlinkSync(slot) : null;
@@ -16,6 +23,7 @@ function switchLink(target) {
 }
 function finishSwitch() {
   if (fs.lstatSync(slot, { throwIfNoEntry: false })) return;
+  refuseHistoricalPlans(path.dirname(prefix));
   const waiting = fs.readdirSync(prefix).filter((name) => name.startsWith(".openclaw.release-link-"))
     .map((name) => path.join(prefix, name))
     .sort((a, b) => fs.lstatSync(b).mtimeMs - fs.lstatSync(a).mtimeMs)[0];

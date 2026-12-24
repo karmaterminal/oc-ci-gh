@@ -11,7 +11,7 @@ import { resolveOpenClawPackageRoot } from "../infra/openclaw-root.js";
 import { readPackageVersion } from "../infra/package-json.js";
 import { readPackageReleaseSlotSync } from "../infra/package-release-slot-path.js";
 import { readBuiltGatewayBuildId } from "../infra/update-git-runtime.js";
-import { assertNoPendingHistoricalUpgradePlanHold } from "../state/state-upgrade-replay.js";
+import { assertNoPendingHistoricalUpgradePlanHold } from "../state/state-upgrade-admission.js";
 import { VERSION } from "../version.js";
 import { attachLauncher } from "./attach-launcher.js";
 import { writeLauncher } from "./launcher.js";
