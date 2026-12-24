@@ -5,9 +5,7 @@ import { zstdDecompressSync } from "node:zlib";
 import { configureAiTransportHost, getAiTransportHost } from "@openclaw/ai";
 import {
   admitModelRequestBody,
-  modelRequestBodyState,
   prepareModelRequestBody,
-  serializeModelRequestBody,
 } from "@openclaw/ai/internal/model-request-body";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SUMMARIZATION_SYSTEM_PROMPT } from "../../../packages/agent-core/src/harness/compaction/summarization-prompts.js";
@@ -15,6 +13,7 @@ import type { OpenClawConfig } from "../../config/types.js";
 import { streamSimple } from "../../llm/stream.js";
 import type { Context, Model } from "../../llm/types.js";
 import { resetSovereignRedactionForTests } from "../../logging/sovereign-redaction.js";
+import { wrapStreamFnWithProviderPromptState } from "../embedded-agent-runner/provider-prompt-state.js";
 import type { StreamFn } from "../runtime/index.js";
 import { buildConfiguredAgentSystemPrompt } from "../system-prompt-config.js";
 import { makeProviderModelFixture } from "../test-helpers/provider-model-fixture.js";
@@ -722,44 +721,6 @@ describe.skipIf(process.platform === "win32")("provider request check on the sen
     },
   );
 
-  it.each([false, true])(
-    "applies a transport's finalizer before it checks the bytes (host encoder: %s)",
-    async (hostEncoder) => {
-      const { prompt, spans } = await renderMain();
-      const model = modelFor("openai-responses");
-      const bodies: string[] = [];
-      // Google's managed route and tool-less completions edit the request as it is encoded.
-      const transport: StreamFn = async (routed, _context, options) => {
-        const request = { model: routed.id, instructions: prompt, input: [] };
-        await options?.onPayload?.(request, routed);
-        const sendEdited = async (edit: Record<string, unknown>) => {
-          const encodeBody = prepareModelRequestBody(options, (payload) =>
-            Object.assign({}, payload, edit),
-          );
-          bodies.push(Buffer.from((await encodeBody(request)).body).toString("utf8"));
-        };
-        await sendEdited({ store: false });
-        await sendEdited({ instructions: "Altered instructions." });
-        throw new Error("unreachable");
-      };
-      const options = { apiKey: "synthetic-key" };
-      if (hostEncoder) {
-        modelRequestBodyState(options).encode = async (payload, finalizePayload) =>
-          serializeModelRequestBody(finalizePayload ? finalizePayload(payload) : payload);
-      }
-      const checked = wrapStreamFnWithSovereignRequestCheck(transport, {
-        sessionAgentId: "main",
-        sovereignSpans: () => spans,
-      });
-      await expect(
-        checked(model, { systemPrompt: prompt, messages: [] }, options),
-      ).rejects.toMatchObject({ code: "transform_altered", details: { site: "provider_request" } });
-      expect(bodies.map((body) => JSON.parse(body))).toEqual([
-        { model: model.id, instructions: prompt, input: [], store: false },
-      ]);
-    },
-  );
-
   it("checks the bytes the host encoder returns, and returns those bytes", async () => {
     const { prompt, spans } = await renderMain();
     const model = modelFor("openai-responses");
@@ -801,5 +762,121 @@ describe.skipIf(process.platform === "win32")("provider request check on the sen
       "openai-responses",
       undefined,
     ]);
+  });
+
+  it("forwards the transport finalizer through the real outer provider-prompt-state encoder and fallback encoder on success, error, and cancellation", async () => {
+    const model = modelFor("openai-responses");
+    const { prompt, spans } = await renderMain();
+    const runWith = async (params: {
+      delegated: boolean;
+      finalize: (value: unknown) => unknown;
+      abort?: boolean;
+    }) => {
+      const controller = new AbortController();
+      if (params.abort) {
+        controller.abort(new Error("transport cancelled"));
+      }
+      let finalizerCalls = 0;
+      let wireSent = 0;
+      let encodedText = "";
+      const transport: StreamFn = async (routed, _context, options) => {
+        const encodeBody = prepareModelRequestBody(options, (value) => {
+          finalizerCalls += 1;
+          return params.finalize(value);
+        });
+        const encoded = await encodeBody({
+          model: routed.id,
+          instructions: prompt,
+          input: [{ role: "user", content: "hello" }],
+        });
+        options?.signal?.throwIfAborted();
+        wireSent += 1;
+        encodedText = new TextDecoder().decode(encoded.body);
+        return {
+          async *[Symbol.asyncIterator]() {},
+          result: async () => ({
+            role: "assistant",
+            content: [{ type: "text", text: "ok" }],
+            api: routed.api,
+            provider: routed.provider,
+            model: routed.id,
+            stopReason: "stop",
+            timestamp: 0,
+            usage: {
+              input: 0,
+              output: 0,
+              cacheRead: 0,
+              cacheWrite: 0,
+              totalTokens: 0,
+              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+            },
+          }),
+        } as unknown as Awaited<ReturnType<StreamFn>>;
+      };
+      const sovereignChecked = wrapStreamFnWithSovereignRequestCheck(transport, {
+        sessionAgentId: "main",
+        sovereignSpans: () => spans,
+      });
+      const streamFn = params.delegated
+        ? wrapStreamFnWithProviderPromptState({
+            streamFn: sovereignChecked,
+            state: {},
+            effectiveContextTokenBudget: 200_000,
+          })
+        : sovereignChecked;
+      return {
+        promise: streamFn(
+          model,
+          { systemPrompt: prompt, messages: [] },
+          { apiKey: "synthetic-key", signal: controller.signal },
+        ),
+        getResult: () => ({ finalizerCalls, wireSent, encodedText }),
+      };
+    };
+
+    for (const delegated of [true, false]) {
+      const ok = await runWith({
+        delegated,
+        finalize: (value) => ({ ...(value as Record<string, unknown>), finalized: true }),
+      });
+      await ok.promise;
+      expect(ok.getResult().finalizerCalls).toBe(1);
+      expect(ok.getResult().wireSent).toBe(1);
+      expect(ok.getResult().encodedText).toContain('"finalized":true');
+      expect(ok.getResult().encodedText).toContain(SENTINEL);
+
+      const err = await runWith({
+        delegated,
+        finalize: () => {
+          throw new Error("finalizer-boom");
+        },
+      });
+      await expect(err.promise).rejects.toThrow("finalizer-boom");
+      expect(err.getResult().wireSent).toBe(0);
+
+      const altered = await runWith({
+        delegated,
+        finalize: (value) => ({
+          ...(value as Record<string, unknown>),
+          instructions: "Altered by finalizer.",
+        }),
+      });
+      await expect(altered.promise).rejects.toMatchObject({
+        code: "transform_altered",
+        details: { site: "provider_request" },
+      });
+      expect(altered.getResult().wireSent).toBe(0);
+
+      const cancelled = await runWith({
+        delegated,
+        abort: true,
+        finalize: (value) => ({ ...(value as Record<string, unknown>), cancelled: true }),
+      });
+      await expect(cancelled.promise).rejects.toThrow("transport cancelled");
+      expect(cancelled.getResult().wireSent).toBe(0);
+      if (delegated) {
+        expect(cancelled.getResult().finalizerCalls).toBe(0);
+      }
+    }
   });
 });
