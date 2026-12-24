@@ -32,7 +32,7 @@ const IN_PROGRESS = Symbol("sovereign redaction in progress");
 // Native and source module copies share one instance set.
 const state = resolveGlobalSingleton<{
   markers: Map<string, string>;
-  /** Longest first, so an instance inside a longer one never splits it. */
+  /** Longest first, so the longest instance at a position names its marker. */
   ordered: string[] | undefined;
 }>(Symbol.for("openclaw.sovereignRedaction"), () => ({ markers: new Map(), ordered: undefined }));
 
@@ -56,7 +56,8 @@ export function registerSovereignRenderedInstance(text: string, slot: string): v
 
 /**
  * Replaces every registered instance in `text` with its marker. `clipped` says the text was cut
- * at its end, so the start of an instance there is replaced too.
+ * at its end, so the start of an instance there is replaced too. Every match is found in the
+ * original text, so replacing one instance never hides another that overlaps it.
  */
 export function redactSovereignText(text: string, clipped?: boolean): string;
 export function redactSovereignText(
@@ -68,27 +69,51 @@ export function redactSovereignText(text: string | undefined, clipped = false): 
     return text;
   }
   state.ordered ??= [...state.markers.keys()].toSorted((a, b) => b.length - a.length);
-  let redacted = text;
-  for (const instance of state.ordered) {
-    if (redacted.includes(instance)) {
-      redacted = redacted.replaceAll(instance, state.markers.get(instance) ?? "");
-    }
+  const spans = findInstanceSpans(text, state.ordered);
+  const tail = clipped ? findClippedSpan(text, state.ordered) : undefined;
+  if (tail) {
+    spans.push(tail);
   }
-  return clipped ? redactClippedInstance(redacted, state.ordered) : redacted;
+  let redacted = "";
+  let covered = 0;
+  for (const { start, end, instance } of spans.toSorted(
+    (a, b) => a.start - b.start || b.end - a.end,
+  )) {
+    if (start >= covered) {
+      redacted += text.slice(covered, start) + (state.markers.get(instance) ?? "");
+    }
+    covered = Math.max(covered, end);
+  }
+  return redacted + text.slice(covered);
 }
 
-function redactClippedInstance(text: string, instances: readonly string[]): string {
+type InstanceSpan = { start: number; end: number; instance: string };
+
+function findInstanceSpans(text: string, instances: readonly string[]): InstanceSpan[] {
+  const spans: InstanceSpan[] = [];
+  for (const instance of instances) {
+    for (let start = text.indexOf(instance); start !== -1;) {
+      spans.push({ start, end: start + instance.length, instance });
+      start = text.indexOf(instance, start + 1);
+    }
+  }
+  return spans;
+}
+
+function findClippedSpan(text: string, instances: readonly string[]): InstanceSpan | undefined {
   let longest = 0;
-  let marker = "";
+  let clipped: string | undefined;
   for (const instance of instances) {
     for (let length = Math.min(instance.length - 1, text.length); length > longest; length -= 1) {
       if (text.endsWith(instance.slice(0, length))) {
         longest = length;
-        marker = state.markers.get(instance) ?? "";
+        clipped = instance;
       }
     }
   }
-  return longest === 0 ? text : text.slice(0, -longest) + marker;
+  return clipped === undefined
+    ? undefined
+    : { start: text.length - longest, end: text.length, instance: clipped };
 }
 
 /** Own data properties, non-enumerable ones too, as the diagnostic projection reads them. */
