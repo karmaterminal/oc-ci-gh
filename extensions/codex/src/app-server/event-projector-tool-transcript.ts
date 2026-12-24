@@ -568,36 +568,36 @@ export class CodexToolTranscriptProjection {
 
   synthesizeMissingToolResults(params: {
     synthesize: boolean;
-    locallyReleasedYieldCallId?: string;
+    locallyReleasedCallId?: string;
     terminalDisposition: "prompt_error" | "tool_error" | "diagnostic_only";
     retainedCommands?: ReadonlyMap<string, string>;
   }): string | undefined {
     if (!params.synthesize || (!this.callsById.size && !this.trajectoryNamesById.size)) {
       return undefined;
     }
-    const released = params.locallyReleasedYieldCallId
-      ? this.callsById.get(params.locallyReleasedYieldCallId)
+    const released = params.locallyReleasedCallId
+      ? this.callsById.get(params.locallyReleasedCallId)
       : undefined;
-    const cellId = released?.parentToolCallId;
-    if (
-      released?.name === "sessions_yield" &&
-      cellId &&
-      this.resultIds.has(released.id) &&
-      this.pendingRawOutputIds.has(cellId) &&
-      !this.resultIds.has(cellId)
-    ) {
-      this.recordToolResult({
-        id: cellId,
-        name: "exec",
-        text: "Code Mode interrupted after sessions_yield paused the turn. The script's final outcome is unknown.",
-        isError: false,
-        outcomeUnknown: true,
-        details: { status: "interrupted", reason: "sessions_yield" },
-      });
-    }
+    const releasedBy = released && this.resultIds.has(released.id) ? released.name : undefined;
     const missingTranscript: Array<[string, string]> = [];
     for (const call of this.callsById.values()) {
-      if (!this.resultIds.has(call.id)) {
+      if (this.resultIds.has(call.id)) {
+        continue;
+      }
+      if (
+        releasedBy &&
+        this.runningCodeModeCellIds.has(call.id) &&
+        this.pendingRawOutputIds.has(call.id)
+      ) {
+        this.recordToolResult({
+          id: call.id,
+          name: call.name,
+          text: `Code Mode interrupted after ${releasedBy} ${releasedBy === "sessions_yield" ? "paused" : "ended"} the turn. The script's final outcome is unknown.`,
+          isError: false,
+          outcomeUnknown: true,
+          details: { status: "interrupted", reason: releasedBy },
+        });
+      } else {
         missingTranscript.push([call.id, call.name]);
       }
     }
