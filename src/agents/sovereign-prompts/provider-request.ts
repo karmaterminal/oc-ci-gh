@@ -266,8 +266,10 @@ export function wrapStreamFnWithSovereignRequestCheck(
         assertPayload(sent);
       }
     };
-    const checkedEncode: EncodeModelRequestBody = async (payload) => {
-      const encoded = encode ? await encode(payload) : serializeModelRequestBody(payload);
+    const checkedEncode: EncodeModelRequestBody = async (payload, finalizePayload) => {
+      const encoded = encode
+        ? await encode(payload, finalizePayload)
+        : serializeModelRequestBody(finalizePayload ? finalizePayload(payload) : payload);
       assertSent(new TextDecoder().decode(encoded.body));
       return encoded;
     };
