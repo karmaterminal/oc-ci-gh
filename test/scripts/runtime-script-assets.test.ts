@@ -33,6 +33,7 @@ it("generates identical executable assets across dependency store locations", as
       "resolveRepositoryNodeRequirement",
     ],
     ["src/update/launcher-config.ts", "resolveLauncherConfig"],
+    ["src/state/state-upgrade-replay.ts", "inspectPendingHistoricalUpgradePlanHold"],
   ] as const) {
     put(path.join(checkout, entry), `${source} export function ${exportName}() { return value; }`);
   }
