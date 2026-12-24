@@ -36,6 +36,7 @@ import {
 import { CODEX_APP_SERVER_VERSION } from "./version.js";
 
 const boundaryMocks = vi.hoisted(() => ({ listTurns: vi.fn() }));
+const canonicalMocks = vi.hoisted(() => ({ fork: vi.fn() }));
 const linkMocks = vi.hoisted(() => ({ delete: vi.fn(), upsert: vi.fn() }));
 const transcriptMocks = vi.hoisted(() => ({ importHistory: vi.fn() }));
 
@@ -55,6 +56,11 @@ vi.mock("./transcript-mirror.js", async (importOriginal) => ({
   importCodexThreadHistoryToTranscript: transcriptMocks.importHistory,
 }));
 
+vi.mock("./canonical-session-fork.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./canonical-session-fork.js")>()),
+  forkCanonicalCodexSession: canonicalMocks.fork,
+}));
+
 vi.mock("./upstream-fork-boundary.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./upstream-fork-boundary.js")>()),
   resolveCodexUpstreamForkBoundary: vi.fn(async () => ({
@@ -65,6 +71,7 @@ vi.mock("./upstream-fork-boundary.js", async (importOriginal) => ({
   listCodexUpstreamTurns: boundaryMocks.listTurns,
 }));
 
+import { resolveCodexUpstreamForkBoundary } from "./upstream-fork-boundary.js";
 import { forkCodexUpstreamSession } from "./upstream-session-fork.js";
 
 let controls: ReturnType<typeof forkControl>;
@@ -106,6 +113,7 @@ beforeEach(() => {
   bindingStore = createCodexTestBindingStore();
   runtime = createPluginRuntimeMock();
   boundaryMocks.listTurns.mockReset();
+  canonicalMocks.fork.mockReset();
   linkMocks.delete.mockReset();
   linkMocks.upsert.mockReset().mockReturnValue(true);
   transcriptMocks.importHistory.mockReset().mockResolvedValue(undefined);
@@ -390,6 +398,71 @@ describe("forkCodexUpstreamSession", () => {
       expect(result).toMatchObject({ status: "failed", code: "upstream-unavailable" });
       expect(archiveThread).not.toHaveBeenCalled();
       expect(retireConnection).toHaveBeenCalledOnce();
+    },
+  );
+});
+
+// A native fork copies the source thread, whose instructions no handoff check proves carry the
+// loaded generation (openclaw#1321; 🌊's Q3 ruling extended to native Codex forks).
+describe("forkCodexUpstreamSession for a sovereign prompt agent", () => {
+  it.each(["imported", "canonical"] as const)(
+    "refuses an enforce agent's %s fork before any connection, binding, target or thread",
+    async (kind) => {
+      const { controlFactory, forkThread } = controls;
+      vi.mocked(resolveCodexUpstreamForkBoundary).mockClear();
+      const forUpstream = vi.spyOn(controlFactory, "forUpstream");
+      const readBinding = vi.spyOn(bindingStore, "readAsync");
+      if (kind === "canonical") {
+        readBinding.mockResolvedValue(sourceBinding());
+        // SAFETY: the canonical fork is mocked; only the branch it takes is under test.
+        const canonical = { thread: { id: "thread-canonical" } } as never;
+        vi.mocked(resolveCodexUpstreamForkBoundary).mockResolvedValueOnce({
+          ok: true,
+          boundary,
+          editorText: "edit me",
+          canonical,
+        });
+        canonicalMocks.fork.mockResolvedValueOnce({ status: "created", key: "canonical-fork" });
+      } else {
+        boundaryMocks.listTurns.mockResolvedValueOnce([codexForkTurn("turn-1", "one")]);
+      }
+      const forkRuntime = createForkTestRuntime(undefined, bindingStore);
+      const createSessionEntry = vi.mocked(forkRuntime.agent.session.createSessionEntry);
+      const fork = (mode: "enforce" | "off") =>
+        run(forkParams(), {
+          resolveConfig: () => ({ agents: { entries: { main: { sovereignPrompts: { mode } } } } }),
+          runtime: forkRuntime,
+        });
+
+      await expect(fork("enforce")).resolves.toEqual({
+        status: "failed",
+        code: "upstream-unavailable",
+        message: "sovereign prompts refused: code=route_unconverted route=codex:session-fork",
+      });
+      // Nothing is opened, read or written: no connection, no source binding, no native
+      // thread (imported or canonical), no target session entry and no upstream link.
+      expect(forUpstream).not.toHaveBeenCalled();
+      expect(readBinding).not.toHaveBeenCalled();
+      expect(resolveCodexUpstreamForkBoundary).not.toHaveBeenCalled();
+      expect(forkThread).not.toHaveBeenCalled();
+      expect(canonicalMocks.fork).not.toHaveBeenCalled();
+      expect(createSessionEntry).not.toHaveBeenCalled();
+      expect(linkMocks.upsert).not.toHaveBeenCalled();
+      expect(transcriptMocks.importHistory).not.toHaveBeenCalled();
+
+      // The same fixture reaches that fork's writes for an off agent.
+      const created = await fork("off");
+      expect(forUpstream).toHaveBeenCalledOnce();
+      if (kind === "canonical") {
+        expect(created).toEqual({ status: "created", key: "canonical-fork" });
+        expect(canonicalMocks.fork).toHaveBeenCalledOnce();
+        expect(forkThread).not.toHaveBeenCalled();
+      } else {
+        expect(created).toMatchObject({ status: "created", key: "agent:main:dashboard:forked" });
+        expect(forkThread).toHaveBeenCalledOnce();
+        expect(createSessionEntry).toHaveBeenCalledOnce();
+        expect(linkMocks.upsert).toHaveBeenCalledOnce();
+      }
     },
   );
 });

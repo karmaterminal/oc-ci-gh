@@ -386,6 +386,29 @@ it("keeps compacted context and the tool refusal note in the fork run", async ()
   });
 });
 
+it("refuses a sovereign prompt agent's fork at admission (#1321)", async () => {
+  const source = await groupSession();
+  const fork = (config: OpenClawConfig) =>
+    prepareSessionFork({ config, source, tools, model, workspaceDir: state.workspaceDir });
+  const enforce: OpenClawConfig = {
+    ...groupTools([]),
+    agents: { entries: { main: { sovereignPrompts: { mode: "enforce" } } } },
+  };
+
+  // A fork would replay the source's checkpointed prefix and live request: neither is
+  // proved to carry the loaded generation's text, so admission refuses before any read.
+  await expect(fork(enforce)).rejects.toMatchObject({
+    name: "SovereignPromptRefusal",
+    code: "route_unconverted",
+    details: { route: "openclaw:session-fork" },
+  });
+  // The same source and tools are admitted for an off agent.
+  await expect(fork(groupTools([]))).resolves.toEqual({
+    workspaceDir: state.workspaceDir,
+    tools,
+  });
+});
+
 describe("assertSessionForkRunSucceeded", () => {
   type Result = Parameters<typeof assertSessionForkRunSucceeded>[0];
   const review = (meta: Omit<Result["meta"], "durationMs">, payloads?: Result["payloads"]) =>

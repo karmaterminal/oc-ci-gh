@@ -20,6 +20,7 @@ import {
 } from "openclaw/plugin-sdk/provider-http";
 import { omitNullRequestHeaders } from "openclaw/plugin-sdk/provider-request-headers";
 import {
+  admitModelRequestBody,
   buildAssistantMessage,
   buildGoogleGenerationConfig,
   buildGoogleSimpleThinking,
@@ -457,10 +458,10 @@ async function openGoogleSseAttempt(params: GoogleSseAttemptParams): Promise<Goo
       : undefined;
   const signal = attemptSignal?.signal ?? params.parentSignal;
   try {
-    const wireJson = serializeGoogleRequest(
-      params.request,
-      params.videoSlots,
-      params.historicalAudio,
+    // The exact bytes this attempt sends, after video materialization and shedding.
+    const wireJson = admitModelRequestBody(
+      params.options,
+      serializeGoogleRequest(params.request, params.videoSlots, params.historicalAudio),
     );
     const body = params.finalJson ? await params.finalJson(wireJson) : wireJson;
     if (typeof body !== "string") {

@@ -54,6 +54,7 @@ import {
   withSideForkPreparedRuntime,
   type SessionSideForkParams,
 } from "./session-side-fork-runtime.js";
+import { assertSovereignPromptRoute } from "./sovereign-prompts/runtime.js";
 import { resolveAgentTimeoutMs } from "./timeout.js";
 import type { NormalizedUsage } from "./usage.js";
 
@@ -359,6 +360,13 @@ export async function runSessionSideFork(
       runtime: Awaited<ReturnType<typeof resolveRuntimeModel>>,
       routeFinalized = false,
     ): Promise<SessionSideForkResult> => {
+      // A harness side question runs on the harness's own thread state (a Codex fork restores
+      // the thread's creation base), never a sovereign render, so it refuses (openclaw#1321).
+      assertSovereignPromptRoute({
+        config: params.cfg,
+        agentId: sessionAgentId,
+        route: `${selectedHarness.id}:side-question`,
+      });
       const authPreparation =
         selectedHarness.id === harness.id
           ? undefined

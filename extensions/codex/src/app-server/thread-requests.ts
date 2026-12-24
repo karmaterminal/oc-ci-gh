@@ -40,6 +40,7 @@ import {
   type JsonValue,
 } from "./protocol.js";
 import { isCodexResponsesOAuthRun } from "./responses-oauth.js";
+import { withCodexSovereignSpans } from "./sovereign-handoff.js";
 import type { CodexThreadConfigurationOptions } from "./thread-configuration-options.js";
 import { fingerprintJsonObject } from "./thread-fingerprints.js";
 import {
@@ -242,24 +243,30 @@ export async function buildThreadStartParams(
     modelProvider: options.modelProvider ?? resolvedModelProvider,
   });
   const configuration = buildCodexThreadConfiguration(params, options);
-  return {
-    ...modelSelection,
-    ...configuration,
-    ...placeCodexBaseInstructions(params, options, configuration.developerInstructions, {
-      baseInstructions: CODEX_RING_ZERO_BASE_INSTRUCTIONS,
+  return withCodexSovereignSpans<CodexThreadStartParams & { developerInstructions: string }>(
+    (onSpans) => ({
+      ...modelSelection,
+      ...configuration,
+      ...placeCodexBaseInstructions(
+        params,
+        options,
+        configuration.developerInstructions,
+        { baseInstructions: CODEX_RING_ZERO_BASE_INSTRUCTIONS },
+        onSpans,
+      ),
+      personality: CODEX_NATIVE_PERSONALITY_NONE,
+      serviceName: "OpenClaw",
+      threadSource: "openclaw",
+      ...(params.requireWorkspaceOnly === true || options.nativeCodeModeEnabled === false
+        ? { environments: [] }
+        : options.environmentSelection
+          ? { environments: options.environmentSelection }
+          : {}),
+      dynamicTools: [...options.dynamicTools],
+      experimentalRawEvents: true,
+      ...(options.ephemeral || isIncognitoSessionKey(params.sessionKey) ? { ephemeral: true } : {}),
     }),
-    personality: CODEX_NATIVE_PERSONALITY_NONE,
-    serviceName: "OpenClaw",
-    threadSource: "openclaw",
-    ...(params.requireWorkspaceOnly === true || options.nativeCodeModeEnabled === false
-      ? { environments: [] }
-      : options.environmentSelection
-        ? { environments: options.environmentSelection }
-        : {}),
-    dynamicTools: [...options.dynamicTools],
-    experimentalRawEvents: true,
-    ...(options.ephemeral || isIncognitoSessionKey(params.sessionKey) ? { ephemeral: true } : {}),
-  };
+  );
 }
 
 export async function buildThreadResumeParams(
@@ -286,7 +293,7 @@ export async function buildThreadResumeParams(
         authProfileId: options.authProfileId ?? params.authProfileId,
       });
   const configuration = buildCodexThreadConfiguration(params, options);
-  return {
+  return withCodexSovereignSpans((onSpans) => ({
     threadId: options.threadId,
     excludeTurns: true,
     initialTurnsPage: {
@@ -296,9 +303,15 @@ export async function buildThreadResumeParams(
     },
     ...modelSelection,
     ...configuration,
-    ...placeCodexBaseInstructions(params, options, configuration.developerInstructions, {}),
+    ...placeCodexBaseInstructions(
+      params,
+      options,
+      configuration.developerInstructions,
+      {},
+      onSpans,
+    ),
     personality: CODEX_NATIVE_PERSONALITY_NONE,
-  };
+  }));
 }
 
 export function buildCodexRuntimeThreadConfig(

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { countSessionIdentityPins, main } from "../../scripts/check-session-identity-ratchet.mts";
 import { useAutoCleanupTempDirTracker } from "../helpers/temp-dir.js";
@@ -387,4 +388,59 @@ it("funds transfers only from pins removed at verified rename destinations", () 
   write(baseline, `${renamed}\t6\n${unchanged}\t6\n${owner}\t2\n`);
   expect(main(root, ["--base", "HEAD"]), JSON.stringify(errors.mock.calls)).toBe(0);
   expect(errors).not.toHaveBeenCalled();
+});
+
+// #1001 O3 (🌊, 2026-12-01 10:43Z): exactly the loader's two generation-id checks are excepted,
+// each by its fingerprint; any third check, copy, edit or other file still turns the ratchet red.
+// Driven only through the ratchet's own entry (`main`, as the CLI runs it) on a fixture repo
+// holding the real loader.ts bytes, so the verdicts are the ratchet's, before and after.
+it("excepts exactly the two fingerprinted loader generation-id checks", () => {
+  const loaderPath = "src/agents/sovereign-prompts/loader.ts";
+  const loader = fs.readFileSync(loaderPath, "utf8");
+  const root = tempDirs.make("openclaw-session-identity-exception-");
+  const { write } = fixtureFiles(root);
+  write("config/session-identity-allowlist.txt", "");
+  write("src/feature/existing.ts", "export {};\n");
+  for (const args of [["init"], ["add", "."], ["commit", "-m", "base"]]) {
+    execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
+      cwd: root,
+      env: createNestedGitEnv(),
+      stdio: "ignore",
+    });
+  }
+  const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const run = (source: string, file = loaderPath) => {
+    logs.mockClear();
+    errors.mockClear();
+    write(file, source);
+    // The ratchet greps tracked files only.
+    execFileSync("git", ["add", file], { cwd: root, env: createNestedGitEnv(), stdio: "ignore" });
+    return main(root, ["--base", "HEAD"]);
+  };
+  const expectRed = (source: string, row: string, file = loaderPath) => {
+    expect(run(source, file)).toBe(1);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining(row));
+  };
+
+  // The loader as shipped: both checks excepted, nothing else pinned.
+  expect(run(loader), JSON.stringify(errors.mock.calls)).toBe(0);
+  expect(errors).not.toHaveBeenCalled();
+  expect(logs).toHaveBeenCalledWith(expect.stringContaining("Session identity ratchet OK"));
+  // A third session-identity check in the loader still counts.
+  const third = "export const sameSession = (a: string, b: string) => a === b;\n";
+  expectRed(loader + third.replace("a === b", "a.sessionId === b"), `${loaderPath}: 1 > 0`);
+  // An exact copy of an excepted block (same function, same context) matches twice, so neither
+  // copy is admitted: only the readManifest check stays excepted.
+  const recheck = "    if (current === generation) {\n      return snapshot;\n    }\n";
+  expectRed(loader.replace(recheck, recheck.repeat(2)), "loader.ts: 2 > 0");
+  // An edited context or line no longer matches its fingerprint.
+  expectRed(
+    loader.replace("      return snapshot;\n    }", "      return undefined;\n    }"),
+    "loader.ts: 1 > 0",
+  );
+  expectRed(loader.replace("current === generation", "generation === current"), "loader.ts: 1 > 0");
+  // The same text in any other file is not excepted.
+  run(loader);
+  expectRed(loader, "src/feature/copy.ts: 2 > 0", "src/feature/copy.ts");
 });

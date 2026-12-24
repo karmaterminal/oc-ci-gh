@@ -20,6 +20,8 @@ import {
   sessionManagerReadPromptHistory,
   sessionManagerReadToolResultProjectionEntries,
 } from "../../sessions/session-manager-view-types.js";
+import { assertSovereignPromptRoute } from "../../sovereign-prompts/runtime.js";
+import { SOVEREIGN_SYSTEM_PROMPT_SERIES_ROUTE } from "../../sovereign-prompts/verification.js";
 import {
   readToolUsageRankingSnapshot,
   type ToolUsageRankingSnapshot,
@@ -125,6 +127,21 @@ export async function prepareEmbeddedAttemptSessionRuntime(input: {
     sandboxSessionKey,
     sessionAgentId,
   } = input.setup;
+  // Every session pins its system prompt and tool definitions on every route; see
+  // prepareSessionSystemPrompt for the closed set of rebuild points.
+  const usesSystemPromptSeries =
+    !input.isRawModelRun && attempt.operation !== "settled-tool-finalization";
+  // The series checkpoints the rendered prefix and appends changed sections to history. A
+  // sovereign prompt agent's text must not be persisted, and rebuilding a checkpoint from
+  // the verified generation is not proved, so such a run refuses here, before the session
+  // opens or anything is written (openclaw#1321). Other agents keep the series.
+  if (usesSystemPromptSeries) {
+    assertSovereignPromptRoute({
+      config: attempt.config,
+      agentId: sessionAgentId,
+      route: SOVEREIGN_SYSTEM_PROMPT_SERIES_ROUTE,
+    });
+  }
   const { catalogToolHookContext, effectiveTools } = input.toolCatalog;
   const { clientTools, uncompactedEffectiveTools } = input.bundleTools;
   const {
@@ -161,8 +178,6 @@ export async function prepareEmbeddedAttemptSessionRuntime(input: {
     effectiveWorkspace,
     sessionAgentId,
   };
-  const usesSystemPromptSeries =
-    !input.isRawModelRun && attempt.operation !== "settled-tool-finalization";
   // A model withdrawing tool support invalidates both the instructions and the
   // saved tool schemas. Narrower execution permissions alone keep their pin.
   const toolSurface = !toolBase.toolsEnabled
@@ -739,6 +754,12 @@ export async function prepareEmbeddedAttemptSessionRuntime(input: {
     codeModeControlsEnabled: codeModeControlsEnabledForRun,
     preparedRequesterPolicy: toolBase.runtimeCapabilityProfile.policy,
     getDeferredToolEntries: () => toolSearchCatalogRef?.current?.entries,
+    sovereignSpans: systemPrompt.sovereignSpans,
+    onSovereignVerification: (verification) => {
+      if (systemPromptReport?.sovereign) {
+        systemPromptReport.sovereign.verification = verification;
+      }
+    },
     providerPromptState: {
       state: getProviderPromptState(attempt.runId),
       effectiveContextTokenBudget: Math.max(

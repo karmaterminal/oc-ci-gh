@@ -136,6 +136,8 @@ import {
   waitForSessionMaintenance,
 } from "../session-maintenance/coordinator.js";
 import { SessionManager } from "../sessions/session-manager.js";
+import { resetSovereignPromptRuntimeForTests } from "../sovereign-prompts/runtime.js";
+import { writeAgentGeneration } from "../sovereign-prompts/sovereign-fixture.test-support.js";
 import {
   captureRoutingDecisionWork,
   createModelRoutingTestAdmission,
@@ -147,6 +149,7 @@ import { prepareClaudeCliSkillsPlugin } from "./claude-skills-plugin.js";
 import { finalizeCliContextEngineTurn } from "./cli-run-transcript.js";
 import { executePluginOwnedProcess } from "./execute-plugin.js";
 import { admitCliHistoryAccount } from "./history-boundary.js";
+import { setCliBackendForPrepareTest } from "./prepare-backend.test-support.js";
 import {
   createCliMcpTool,
   createJsonlStdinBackendConfig,
@@ -242,54 +245,6 @@ function createBundledMessageToolConfig(): OpenClawConfig {
     })),
   });
   return createCliBackendConfig({ bundleMcp: true });
-}
-
-function setCliBackendForPrepareTest(
-  params: {
-    authEpochMode?: CliBackendPlugin["authEpochMode"];
-    autoSelectAuthProfile?: boolean;
-    bundleMcp?: boolean;
-    command?: string;
-    id?: string;
-    liveSession?: boolean;
-    modelAliases?: Record<string, string>;
-    modelProvider?: string;
-    pluginId?: string;
-    prepareExecution?: CliBackendPlugin["prepareExecution"];
-    sessionMode?: "always" | "existing" | "none";
-    reseedFromRawTranscriptWhenUncompacted?: boolean;
-  } = {},
-) {
-  const id = params.id ?? "claude-cli";
-  cliBackendsTesting.setDepsForTest({
-    resolvePluginSetupCliBackend: () => undefined,
-    resolveRuntimeCliBackends: () => [
-      {
-        id,
-        pluginId: params.pluginId ?? "anthropic",
-        modelProvider: params.modelProvider ?? "anthropic",
-        bundleMcp: params.bundleMcp ?? false,
-        ...(params.authEpochMode ? { authEpochMode: params.authEpochMode } : {}),
-        ...(params.bundleMcp ? { bundleMcpMode: "claude-config-file" as const } : {}),
-        ...(params.autoSelectAuthProfile !== undefined
-          ? { autoSelectAuthProfile: params.autoSelectAuthProfile }
-          : {}),
-        ...(params.prepareExecution ? { prepareExecution: params.prepareExecution } : {}),
-        config: {
-          ...createJsonlStdinBackendConfig(params.command ?? "claude"),
-          systemPromptFileArg: "--append-system-prompt-file",
-          systemPromptWhen: "always",
-          resumeArgs: ["--resume", "{sessionId}"],
-          sessionMode: params.sessionMode ?? "existing",
-          ...(params.modelAliases ? { modelAliases: params.modelAliases } : {}),
-          ...(params.liveSession ? { liveSession: "claude-stdio" as const } : {}),
-          ...(params.reseedFromRawTranscriptWhenUncompacted
-            ? { reseedFromRawTranscriptWhenUncompacted: true }
-            : {}),
-        },
-      },
-    ],
-  });
 }
 
 function createArgBackendConfig(
@@ -461,6 +416,26 @@ describe("prepareCliRunContext", () => {
       captureNativeToolAuthority,
     };
   }
+
+  it("refuses the sovereign prompt agent the session key names, whatever agentId says (#1321)", async () => {
+    // A loaded generation, so the route check alone stands between it and the CLI transport.
+    const agentDir = sessionDirs.make();
+    writeAgentGeneration(agentDir, "sov");
+    const config = {
+      agents: {
+        ownership: "explicit",
+        entries: { main: {}, sov: { agentDir, sovereignPrompts: { mode: "enforce" } } },
+      },
+    } as OpenClawConfig;
+    await expect(
+      fixture.prepare({ config, agentId: "main", sessionKey: "agent:sov:main" }),
+    ).rejects.toMatchObject({
+      name: "SovereignPromptRefusal",
+      code: "route_unconverted",
+      details: { route: "cli" },
+    });
+    resetSovereignPromptRuntimeForTests();
+  });
 
   it("preserves outer fallback route provenance through CLI admission", async () => {
     const runId = "run-cli-model-fallback-receipt";

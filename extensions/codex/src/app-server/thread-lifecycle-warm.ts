@@ -37,15 +37,17 @@ import {
 } from "./inference-routing.js";
 import { isCodexThreadHeldByRetainedCommands } from "./native-process-authority.js";
 import { attestCodexThreadToolSurface } from "./plugin-thread-attestation.js";
-import {
-  buildCodexPluginAppsConfigPatchFromPolicyContext,
-  type CodexPluginThreadConfig,
-} from "./plugin-thread-config.js";
+import { buildCodexPluginAppsConfigPatchFromPolicyContext } from "./plugin-thread-config.js";
 import { isJsonObject, type CodexThread } from "./protocol.js";
 import { instructionPathKey } from "./remote-workspace-path.js";
 import { CodexAppServerScopedRequestRejectedError } from "./rpc-error.js";
-import type { CodexAppServerThreadBinding } from "./session-binding.js";
 import { retainSharedCodexAppServerClientByInstanceId } from "./shared-client.js";
+import {
+  checkCodexThreadHandoff,
+  checkCodexUnrenderedThreadReuse,
+  isCodexThreadLoadedBy,
+  refuseUnverifiedCodexThreadReuse,
+} from "./sovereign-handoff.js";
 import {
   fingerprintCodexThreadConfig,
   fingerprintRestrictedThreadConfig,
@@ -58,13 +60,13 @@ import {
 import {
   buildCodexThreadRequestConfig,
   prepareCodexThreadFinalConfigPatch,
-  type CodexThreadRequestContext,
 } from "./thread-lifecycle-preflight.js";
-import type { CodexThreadLifecycleTimingTracker } from "./thread-lifecycle-timing.js";
 import type {
   CodexAppServerThreadLifecycleBinding,
+  CodexLiveThreadReleaseParams,
   CodexStartOrResumeThreadParams,
-  CodexThreadFinalConfigPatchResult,
+  CodexWarmThreadReuseParams,
+  CodexWarmThreadReuseResult,
 } from "./thread-lifecycle-types.js";
 import {
   isSameCodexAppServerThreadOwner,
@@ -77,35 +79,6 @@ import {
   refreshCodexThreadInstructions,
 } from "./thread-policy.js";
 import { buildCodexThreadGenericInstructions } from "./thread-requests.js";
-
-type CodexWarmThreadReuseParams = CodexThreadRequestContext & {
-  params: CodexStartOrResumeThreadParams;
-  binding: CodexAppServerThreadBinding;
-  clientId?: string;
-  requireRestrictedThreadConfigFingerprint?: boolean;
-  buildLoadedPluginThreadConfig: (
-    binding: CodexAppServerThreadBinding,
-  ) => Promise<CodexPluginThreadConfig | undefined>;
-};
-
-type CodexWarmThreadReuseResult =
-  | {
-      kind: "ready";
-      binding: CodexAppServerThreadLifecycleBinding;
-      cleanupOnFailure?: () => Promise<void>;
-    }
-  | { kind: "rotate" }
-  | { kind: "resume"; prebuiltFinalConfigPatch?: CodexThreadFinalConfigPatchResult };
-
-type CodexLiveThreadReleaseParams = {
-  client: CodexAppServerClient;
-  abandonClient?: () => Promise<void>;
-  lifecycleTiming: CodexThreadLifecycleTimingTracker;
-  threadId: string;
-  assertCurrent?: () => void;
-  withCurrent?: (write: () => void) => Promise<void>;
-  signal?: AbortSignal;
-};
 
 export function throwIfCodexThreadLifecycleAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
@@ -491,6 +464,11 @@ export async function tryReuseCodexLiveThread(
       await prepareCodexThreadFinalConfigPatch(params, options.nativeModelInputTools, binding);
       throwIfAborted();
       params.assertCurrent?.();
+      const sovereignReceipt = checkCodexUnrenderedThreadReuse(
+        params.params,
+        params.client,
+        binding.threadId,
+      );
       return {
         kind: "ready",
         binding: {
@@ -503,6 +481,7 @@ export async function tryReuseCodexLiveThread(
             : undefined,
           preparedOpenClawBaseInstructions: creationPolicy?.baseInstructions,
           preparedInstructionSources: reuseInstructionSources(creationPolicy?.instructionSources),
+          ...(sovereignReceipt ? { sovereignReceipt } : {}),
           lifecycle: { action: "resumed" },
         },
       };
@@ -680,6 +659,19 @@ export async function tryReuseCodexLiveThread(
       preserveSubscription = true;
       throw new CodexIncognitoPolicyChangeError();
     }
+    // The thread keeps the instructions of the handoff that loaded it: this attempt's request
+    // must pass, and so must that handoff. A persistent thread it did not load resumes cold
+    // and is checked again; an ephemeral one has no resume source and refuses. A refusal
+    // leaves the owner as it was.
+    preserveSubscription = true;
+    const sovereign = checkCodexThreadHandoff(params.params, "live_thread_reuse", resumeParams);
+    if (sovereign && !isCodexThreadLoadedBy(params.client, binding.threadId, sovereign)) {
+      if (!incognito) {
+        return { kind: "resume", prebuiltFinalConfigPatch };
+      }
+      refuseUnverifiedCodexThreadReuse(params.params);
+    }
+    preserveSubscription = false;
     if (
       options.requireRestrictedThreadConfigFingerprint &&
       (Boolean(binding.nativeToolPolicyRestricted) !== restrictedToolSurface ||
@@ -842,6 +834,7 @@ export async function tryReuseCodexLiveThread(
         liveThreadEphemeralPolicy,
         liveThreadOwnership: retainedThread,
         preparedOpenClawBaseInstructions: options.resolveOpenClawBaseInstructions(promptBinding),
+        ...(sovereign ? { sovereignReceipt: sovereign } : {}),
         ...(!incognito && retainedThread.serviceTier && resumeParams.serviceTier === undefined
           ? { clearInheritedServiceTier: true }
           : {}),

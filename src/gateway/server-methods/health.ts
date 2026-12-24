@@ -1,4 +1,5 @@
 import { getPreparedModelRuntimeStartupStatus } from "../../agents/prepared-model-runtime.startup-status.js";
+import { describeSovereignPromptStatus } from "../../agents/sovereign-prompts/runtime.js";
 import {
   getRecordedChildRuntimeViability,
   prepareChildRuntimeViability,
@@ -127,6 +128,8 @@ export const healthHandlers: GatewayRequestHandlers = {
         ...status,
         tlsRenewalValidFrom: context.getTlsRenewalValidFrom?.(),
         modelRuntime: getPreparedModelRuntimeStartupStatus(),
+        // Content-free: each sovereign agent's generation and digest, or its refusal code.
+        sovereignPrompts: describeSovereignPromptStatus(),
         ...readGatewayProcessVitals(context.getEventLoopHealth),
         workerPools,
         resources: readGatewayResourceDiagnostics(),

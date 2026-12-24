@@ -20,6 +20,7 @@ function sendThroughGate(hookContext: PluginHookAgentContext) {
       },
       hookContext,
       "turn",
+      undefined,
     );
     await streamFn(requestModel, context, {});
     return sent;

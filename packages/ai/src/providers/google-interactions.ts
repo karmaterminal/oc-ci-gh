@@ -12,7 +12,10 @@ import { resolveProviderContext, PROVIDER_MODEL_INPUT } from "../provider-types.
 import { createAssistantOutput } from "../transports/assistant-output.js";
 import { buildGuardedModelFetch, resolveModelRequestTimeoutMs } from "../transports/host-policy.js";
 import { parseJsonPreservingUnsafeIntegers } from "../transports/json-unsafe-integers.js";
-import { prepareFinalModelRequestJson } from "../transports/model-request-body.js";
+import {
+  admitModelRequestBody,
+  prepareFinalModelRequestJson,
+} from "../transports/model-request-body.js";
 import {
   awaitProviderLifecycleCallback,
   coalesceSseReadEvents,
@@ -396,6 +399,9 @@ export const streamGoogleInteractions: StreamFunction<
         },
       );
 
+      // Materialization is the request's last edit; these are the exact bytes sent.
+      const requestJson = admitModelRequestBody(options, JSON.stringify(body));
+
       const baseUrl = normalizeGoogleInteractionsBaseUrl(
         model.baseUrl || "https://generativelanguage.googleapis.com/v1beta",
       );
@@ -441,7 +447,7 @@ export const streamGoogleInteractions: StreamFunction<
       const response = await guardedFetch(url, {
         method: "POST",
         headers: omitNullRequestHeaders(request.headers),
-        body: finalJson ? await finalJson(JSON.stringify(body)) : JSON.stringify(body),
+        body: finalJson ? await finalJson(requestJson) : requestJson,
         signal: options?.signal,
       });
       await notifyProviderHttpResponse({ options, response, model });

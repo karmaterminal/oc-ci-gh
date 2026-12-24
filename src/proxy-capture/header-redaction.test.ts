@@ -4,6 +4,11 @@ import { collectRequestHeaderSecretValues } from "../infra/request-header-secret
 import { registerSecretValueForRedaction } from "../logging/secret-redaction-registry.js";
 import { resetSecretRedactionRegistryForTest } from "../logging/secret-redaction-registry.test-support.js";
 import {
+  registerSovereignRenderedInstance,
+  resetSovereignRedactionForTests,
+  SOVEREIGN_REDACTION_MARKER_PREFIX,
+} from "../logging/sovereign-redaction.js";
+import {
   prepareCaptureRequestHeaders,
   redactCaptureText,
   redactedCaptureHeaders,
@@ -11,6 +16,7 @@ import {
 
 afterEach(() => {
   resetSecretRedactionRegistryForTest();
+  resetSovereignRedactionForTests();
 });
 
 describe("redactedCaptureHeaders", () => {
@@ -142,6 +148,54 @@ describe("redactedCaptureHeaders", () => {
     }
     const ordinary = "%2521; ab%25";
     expect(redactCaptureText(ordinary, redactHeaderValues, true)).toBe(ordinary);
+  });
+
+  it("replaces a sovereign span wherever a request preview is clipped inside it", () => {
+    const span = 'I am \u{1F56F} the keeper.\nI say "no" when I mean no.';
+    registerSovereignRenderedInstance("I am someone else.", "identity/model");
+    registerSovereignRenderedInstance(span, "identity/opening");
+    for (const [lead, body] of [
+      ["system: ", span],
+      ['{"system":"', JSON.stringify(span).slice(1, -1)],
+    ] as const) {
+      for (let length = "I am s".length; length <= body.length; length += 1) {
+        const captured = redactCaptureText(lead + body.slice(0, length), undefined, true);
+        expect(captured.startsWith(`${lead}${SOVEREIGN_REDACTION_MARKER_PREFIX} identity/`)).toBe(
+          true,
+        );
+        expect(captured).not.toContain("I am");
+      }
+    }
+    const whole = "system: You are helpful.";
+    expect(redactCaptureText(whole, undefined, true)).toBe(whole);
+    // Only a clipped preview can end inside a span.
+    expect(redactCaptureText("So here I am", undefined)).toBe("So here I am");
+  });
+
+  it("replaces a clipped sovereign span that starts with another whole span", () => {
+    const short = "The river keeps its name.";
+    const long = `${short} "It" also keeps the keeper's.`;
+    registerSovereignRenderedInstance(short, "identity/model");
+    registerSovereignRenderedInstance(long, "identity/opening");
+    const lead = "system: ";
+    for (const body of [long, JSON.stringify(long).slice(1, -1)]) {
+      for (let length = short.length + 1; length <= body.length; length += 1) {
+        const captured = redactCaptureText(lead + body.slice(0, length), undefined, true);
+        expect(captured).toMatch(
+          new RegExp(`^${lead}${SOVEREIGN_REDACTION_MARKER_PREFIX} identity/opening [^>]* -->$`),
+        );
+      }
+    }
+    expect(redactCaptureText(lead + short, undefined, true)).toContain("identity/model");
+  });
+
+  it("replaces both of two sovereign spans that overlap", () => {
+    registerSovereignRenderedInstance("Lantern first, then bell.", "identity/opening");
+    registerSovereignRenderedInstance("then bell. Then the stairs.", "identity/model");
+    const captured = redactCaptureText("a Lantern first, then bell. Then the stairs. z", undefined);
+    expect(captured).toMatch(
+      new RegExp(`^a ${SOVEREIGN_REDACTION_MARKER_PREFIX} identity/opening [^>]* --> z$`),
+    );
   });
 
   it("collects bare Cookie values for capture, not for global registration", () => {

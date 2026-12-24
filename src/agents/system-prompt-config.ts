@@ -10,16 +10,26 @@ import { buildTtsSystemPromptHintAsync } from "../tts/tts-settings.js";
 import { isAgentToolExecutionAvailable } from "./agent-tool-availability.js";
 import { resolveMainSessionDelegationMode } from "./delegation-guidance.js";
 import type { PreparedModelRuntimeSnapshot } from "./prepared-model-runtime.types.js";
+import {
+  beginSovereignPromptRender,
+  resolveSovereignPromptSnapshot,
+  type SovereignPromptSpans,
+} from "./sovereign-prompts/runtime.js";
 import { buildAgentSystemPrompt, buildAgentSystemPromptParts } from "./system-prompt.js";
 import { resolveEffectiveToolFsWorkspaceOnly } from "./tool-fs-policy.js";
 
-type ConfiguredAgentSystemPromptParams = Parameters<typeof buildAgentSystemPrompt>[0] & {
+type ConfiguredAgentSystemPromptParams = Omit<
+  Parameters<typeof buildAgentSystemPrompt>[0],
+  "sovereign"
+> & {
   config?: OpenClawConfig;
   agentId?: string;
   prepareSessionProjectGuidance?: () => Promise<string | undefined>;
   preparedTtsPreferences?: PreparedTtsPreferences;
   tools?: { name: string; parameters: unknown }[];
   preparedModelRuntime?: Pick<PreparedModelRuntimeSnapshot, "configuredModelAliases">;
+  /** The sovereign spans this render placed, for transform and provider request checks. */
+  onRenderedSovereignSpans?: (spans: SovereignPromptSpans) => void;
 };
 
 function buildModelAliasLines(owner: ConfiguredAgentSystemPromptParams["preparedModelRuntime"]) {
@@ -36,7 +46,7 @@ export function callableAgentToolNames(tools: readonly { name: string }[]): stri
 }
 
 async function resolveConfiguredRenderParams(
-  params: ConfiguredAgentSystemPromptParams,
+  params: Omit<ConfiguredAgentSystemPromptParams, "onRenderedSovereignSpans">,
 ): Promise<Parameters<typeof buildAgentSystemPrompt>[0]> {
   const {
     config,
@@ -112,12 +122,40 @@ async function resolveConfiguredRenderParams(
   };
 }
 
+/**
+ * Resolves config-derived prompt fields, then renders.
+ *
+ * The only production path to the renderer, so it is the sovereign prompt chokepoint
+ * (openclaw#1321, design § 4.6): a refused, unloaded or unresolvable `enforce` agent
+ * throws a content-free `SovereignPromptRefusal` here, before anything renders, on every
+ * caller (attempts, compaction, fork rebuilds, CLI backends, `/context`).
+ */
+async function renderConfigured<T>(
+  { onRenderedSovereignSpans, ...params }: ConfiguredAgentSystemPromptParams,
+  build: (input: Parameters<typeof buildAgentSystemPrompt>[0]) => T,
+): Promise<T> {
+  const snapshot = resolveSovereignPromptSnapshot({
+    config: params.config,
+    agentId: params.agentId ?? params.runtimeInfo?.agentId,
+  });
+  const sovereign = snapshot ? beginSovereignPromptRender(snapshot) : undefined;
+  const rendered = build({ ...(await resolveConfiguredRenderParams(params)), sovereign });
+  if (sovereign) {
+    onRenderedSovereignSpans?.({
+      agentId: sovereign.agentId,
+      setDigest: sovereign.setDigest,
+      instances: sovereign.instances,
+    });
+  }
+  return rendered;
+}
+
 export async function buildConfiguredAgentSystemPrompt(params: ConfiguredAgentSystemPromptParams) {
-  return buildAgentSystemPrompt(await resolveConfiguredRenderParams(params));
+  return renderConfigured(params, buildAgentSystemPrompt);
 }
 
 export async function buildConfiguredAgentSystemPromptParts(
   params: ConfiguredAgentSystemPromptParams,
 ) {
-  return buildAgentSystemPromptParts(await resolveConfiguredRenderParams(params));
+  return renderConfigured(params, buildAgentSystemPromptParts);
 }

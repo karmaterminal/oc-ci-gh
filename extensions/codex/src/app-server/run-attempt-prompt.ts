@@ -763,8 +763,10 @@ export async function prepareCodexAttemptPrompt(context: CodexAttemptContext) {
       parentLocalEgress = !usesSupervisionConnection;
       Object.assign(systemPromptReport, buildSystemPromptReport(!workspaceReferencesIncluded));
     },
+    // The thread's sovereign handoff receipt stays through later rebuilds, which never set it.
     adoptThreadBaseInstructions: (thread: CodexAppServerThreadLifecycleBinding) => {
       threadModel = buildCodexThreadModelReport(thread, preparedProfile);
+      systemPromptReport.sovereign = thread.sovereignReceipt;
       reportedOpenClawBaseInstructions = thread.preparedOpenClawBaseInstructions;
       instructionSources = thread.preparedInstructionSources;
       instructionWorkspace = sandbox?.enabled ? thread.cwd : appServer.remoteWorkspaceRoot;

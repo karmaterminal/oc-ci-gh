@@ -145,6 +145,36 @@ describe("runSessionSideFork", () => {
     }
   });
 
+  it("refuses a sovereign prompt agent's native side question before run admission (#1321)", async () => {
+    const admissionReached = new Error("Run admission reached");
+    const runSideQuestion = vi.fn(async () => ({ text: "unexpected" }));
+    const harness = { id: "codex", label: "Codex", runSideQuestion };
+    selectHarness.mockReturnValue(harness);
+    const forksBefore = forkLatestTurn.mock.calls.length;
+    const ask = (mode: "enforce" | "off") =>
+      sideQuestion(
+        { agents: { entries: { main: { sovereignPrompts: { mode } } } } },
+        {
+          assertCurrent() {
+            throw admissionReached;
+          },
+        },
+      );
+    try {
+      await expect(ask("enforce")).rejects.toMatchObject({
+        name: "SovereignPromptRefusal",
+        code: "route_unconverted",
+        details: { route: "codex:side-question" },
+      });
+      // The same question passes the route check for an off agent and goes on to admission.
+      await expect(ask("off")).rejects.toBe(admissionReached);
+      expect(runSideQuestion).not.toHaveBeenCalled();
+      expect(forkLatestTurn.mock.calls.length).toBe(forksBefore);
+    } finally {
+      selectHarness.mockReset();
+    }
+  });
+
   it("reads the running turn's prompt by session key and appends it after the question frame", async () => {
     activePrompt.mockImplementation((key) => (key === sessionKey ? inProgressPrompt : undefined));
     forkLatestTurn.mockResolvedValue({ status: "settled", value: { text: "It is migrating." } });

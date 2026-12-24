@@ -215,6 +215,7 @@ export function buildSystemPromptReport(params: {
   tools: PromptReportTool[];
   catalogEntries?: readonly ToolSearchCatalogEntry[];
   currentTurn?: SessionSystemPromptReport["currentTurn"];
+  sovereign?: SessionSystemPromptReport["sovereign"];
 }): SessionSystemPromptReport {
   const measured = measureSystemPromptText(params.systemPrompt, params.skillsPrompt);
   const toolsEntries = buildToolsEntries(params.tools, params.catalogEntries);
@@ -235,6 +236,7 @@ export function buildSystemPromptReport(params: {
     bootstrapTotalMaxChars: params.bootstrapTotalMaxChars,
     ...(params.bootstrapTruncation ? { bootstrapTruncation: params.bootstrapTruncation } : {}),
     sandbox: params.sandbox,
+    ...(params.sovereign ? { sovereign: params.sovereign } : {}),
     systemPrompt: measured.systemPrompt,
     ...(params.currentTurn ? { currentTurn: params.currentTurn } : {}),
     injectedWorkspaceFiles: params.injectedWorkspaceFiles,

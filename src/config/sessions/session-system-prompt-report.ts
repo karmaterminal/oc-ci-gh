@@ -1,3 +1,18 @@
+/**
+ * The sovereign span check a run's request passed (openclaw#1321): `final-payload-verified`
+ * in the provider request OpenClaw built, or `handoff-verified` at the last handoff OpenClaw
+ * controls on a route whose binary builds the provider request itself. Content-free.
+ */
+export type SovereignPromptVerification = {
+  result: "final-payload-verified" | "handoff-verified";
+  /** The converted route: `openclaw` (embedded) or `codex`. */
+  route: string;
+  /** `provider_request`, or `app_server_handoff`. */
+  boundary: string;
+  /** The API builder read, or the handoff checked (`thread/start`, `live_thread_reuse`, …). */
+  site: string;
+};
+
 export type SessionSystemPromptReport = {
   source: "run" | "estimate";
   generatedAt: number;
@@ -36,6 +51,25 @@ export type SessionSystemPromptReport = {
   sandbox?: {
     mode?: string;
     sandboxed?: boolean;
+  };
+  /**
+   * The sovereign prompt generation this prompt rendered from (openclaw#1321). Names,
+   * sizes and digests only; `converted: false` files were validated but not rendered.
+   */
+  sovereign?: {
+    agentId: string;
+    generation: string;
+    setDigest: string;
+    bytes: number;
+    files: ReadonlyArray<{
+      path: string;
+      slot: string;
+      bytes: number;
+      sha256: string;
+      converted: boolean;
+    }>;
+    /** The run's latest check, absent until one passes and after a refusal. */
+    verification?: SovereignPromptVerification;
   };
   systemPrompt: {
     chars: number;

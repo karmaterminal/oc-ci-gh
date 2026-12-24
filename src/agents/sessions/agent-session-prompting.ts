@@ -12,6 +12,7 @@ import {
 import type { QueuedSteeringContext } from "../../auto-reply/reply/queue/types.js";
 import { throwCollectedErrors } from "../../infra/error-graph-internal.js";
 import type { ImageContent, TextContent } from "../../llm/types.js";
+import { redactSovereignText, redactSovereignValue } from "../../logging/sovereign-redaction.js";
 import {
   applyRunHydrationSuppression,
   attachRuntimePromptMediaFacts,
@@ -351,16 +352,21 @@ export abstract class AgentSessionPrompting extends AgentSessionBase {
       messages.push(...pendingContextMessages);
       this.pendingNextTurnMessages = [];
 
+      // Extensions observe sovereign spans as markers, as plugin hooks do (openclaw#1321).
       const result = await this.currentExtensionRunner.emitBeforeAgentStart(
         expandedText,
         currentImages,
-        this.baseSystemPrompt,
-        this.baseSystemPromptOptions,
+        redactSovereignText(this.baseSystemPrompt),
+        redactSovereignValue(this.baseSystemPromptOptions),
       );
       if (result?.messages) {
         for (const msg of result.messages) {
           messages.push(createCustomMessage(msg));
         }
+      }
+      if (result?.systemPrompt !== undefined) {
+        // Even an empty string replaces the prompt here, so even it is refused.
+        this.assertSystemPromptReplacementAllowed?.();
       }
       this.systemPromptOverride = result?.systemPrompt;
       this.agent.state.systemPrompt =

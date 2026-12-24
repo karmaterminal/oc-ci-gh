@@ -105,6 +105,82 @@ const STAGE_B_CONTINUATION_ALLOWANCES = new Map<string, number>([
   ["src/infra/system-event-managed-delivery.ts", 9],
 ]);
 
+// Fork-only (karmaterminal): 🌊's #1001 O3 ruling (room, 2026-12-01 10:43Z). Exactly two sovereign
+// prompt checks compare generation ids (GENERATION_ID strings read from CURRENT and MANIFEST.json),
+// not session identity. Each is fingerprinted by its file, its enclosing function, its exact line
+// and the nearest code line on each side, and admits only that line's own pin, when exactly one
+// line in the file matches. Any other pin in the file, a copy of either line, an edit to a line
+// or its context, or the same text in another file counts as before. This is not a baseline
+// entry and not a file waiver.
+type SessionIdentityPinException = {
+  file: string;
+  within: string;
+  before: string;
+  line: string;
+  after: string;
+};
+export const SESSION_IDENTITY_PIN_EXCEPTIONS: readonly SessionIdentityPinException[] = [
+  {
+    file: "src/agents/sovereign-prompts/loader.ts",
+    within: "readManifest",
+    before: "manifest.agentId !== ctx.agentId ||",
+    line: "(expectedGeneration !== undefined && manifest.generation !== expectedGeneration) ||",
+    after: "!manifest.generation.endsWith(manifest.source.commit.slice(0, 12)) ||",
+  },
+  {
+    file: "src/agents/sovereign-prompts/loader.ts",
+    within: "loadSovereignPromptSnapshot",
+    before: "}",
+    line: "if (current === generation) {",
+    after: "return snapshot;",
+  },
+];
+const FUNCTION_DECLARATION = /^\s*(?:export\s+)?(?:async\s+)?function\*?\s+([\w$]+)\s*[(<]/u;
+
+function isCodeLine(text: string) {
+  const trimmed = text.trim();
+  return trimmed !== "" && !/^(?:\/\/|\/\*|\*)/u.test(trimmed);
+}
+
+function nearestCodeLine(lines: readonly string[], from: number, step: 1 | -1) {
+  for (let index = from + step; index >= 0 && index < lines.length; index += step) {
+    if (isCodeLine(lines[index]!)) {
+      return lines[index]!.trim();
+    }
+  }
+  return undefined;
+}
+
+function enclosingFunction(lines: readonly string[], from: number) {
+  for (let index = from; index >= 0; index--) {
+    const name = FUNCTION_DECLARATION.exec(lines[index]!)?.[1];
+    if (name) {
+      return name;
+    }
+  }
+  return undefined;
+}
+
+/** Pins in `filePath` admitted by an exact exception fingerprint (0 for every other file). */
+export function countExceptedSessionIdentityPins(filePath: string, source: string) {
+  const exceptions = SESSION_IDENTITY_PIN_EXCEPTIONS.filter((entry) => entry.file === filePath);
+  if (exceptions.length === 0) {
+    return 0;
+  }
+  const lines = source.split("\n");
+  return exceptions.reduce((sum, exception) => {
+    const matches = lines.filter(
+      (text, index) =>
+        text.trim() === exception.line &&
+        nearestCodeLine(lines, index, -1) === exception.before &&
+        nearestCodeLine(lines, index, 1) === exception.after &&
+        enclosingFunction(lines, index) === exception.within,
+    );
+    return sum + (matches.length === 1 ? countSessionIdentityPins(exception.line, filePath) : 0);
+  }, 0);
+}
+
+/** Counts each pin name, id compare and inference refusal on one line. */
 export function countSessionIdentityPins(line: string, filePath?: string) {
   if (
     filePath === "src/logging/logger-file-transport.ts" &&
@@ -147,9 +223,10 @@ export function countSessionIdentityPins(line: string, filePath?: string) {
 function countSource(source: string, filePath: string) {
   const checked =
     filePath === CRABBOX_RUNTIME ? `\n${source}\n`.replace(CRABBOX_SESSION_OWNER, "\n") : source;
-  return checked
+  const pins = checked
     .split("\n")
     .reduce((sum, line) => sum + countSessionIdentityPins(line, filePath), 0);
+  return pins - countExceptedSessionIdentityPins(filePath, source);
 }
 
 function collectCurrent(root: string, staged: boolean) {
@@ -195,6 +272,18 @@ function collectCurrent(root: string, staged: boolean) {
       counts.set(CRABBOX_RUNTIME, count);
     } else {
       counts.delete(CRABBOX_RUNTIME);
+    }
+  }
+  // Exceptions need each line's context, which grep rows lack: recount those files whole.
+  for (const file of new Set(SESSION_IDENTITY_PIN_EXCEPTIONS.map((entry) => entry.file))) {
+    if (!counts.has(file)) {
+      continue;
+    }
+    const count = loadRatchetSnapshot(root, file, staged, (source) => countSource(source, file));
+    if (count > 0) {
+      counts.set(file, count);
+    } else {
+      counts.delete(file);
     }
   }
   return counts;

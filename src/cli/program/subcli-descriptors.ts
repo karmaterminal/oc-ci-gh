@@ -218,6 +218,11 @@ const registrations = {
   secrets: {
     register: async (program) => (await import("../secrets-cli.js")).registerSecretsCli(program),
   },
+  sovereign: {
+    register: async (program) =>
+      (await import("../sovereign-cli.js")).registerSovereignCli(program),
+    machineOutput: ({ argv }) => hasMachineOutputOption(argv, "--json"),
+  },
   skills: {
     register: async (program, argv) =>
       (await import("../skills-cli.js")).registerSkillsCli(program, argv),

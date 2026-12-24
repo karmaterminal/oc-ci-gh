@@ -136,11 +136,15 @@ async function completePreparedModel(params: PreparedCompletionParams): Promise<
   if (ensureGlobalHookRunner().hasHooks("before_model_request") && !isInsideModelRequestPolicy()) {
     const { gateBackgroundCompletion } =
       await import("./embedded-agent-runner/model-request-hook.js");
-    complete = gateBackgroundCompletion(complete, {
-      agentId: params.agentId,
-      modelProviderId: params.model.provider,
-      modelId: params.model.id,
-    });
+    complete = gateBackgroundCompletion(
+      complete,
+      {
+        agentId: params.agentId,
+        modelProviderId: params.model.provider,
+        modelId: params.model.id,
+      },
+      params.cfg,
+    );
   }
   if (
     !isDiagnosticsTimelineEnabled({ config: params.cfg }) &&
