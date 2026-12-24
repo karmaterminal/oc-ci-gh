@@ -50,22 +50,28 @@ it("uses the agent's own personal-user line, omits it when absent, and keeps sto
     bare: { agentDir: withoutFragment, mode: "enforce" },
     plain: { agentDir: withoutFragment },
   }) as OpenClawConfig;
-  const persona = async (agentId: string) =>
-    (
-      await prepareAgentWorkspaceContext({
-        workspaceDir,
-        scope: "full",
-        config,
-        agentId,
-        bootstrapUserProfileId: "alice",
-      })
-    ).personaInstructions ?? "";
+  const persona = async (agentId: string) => {
+    const context = await prepareAgentWorkspaceContext({
+      workspaceDir,
+      scope: "full",
+      config,
+      agentId,
+      bootstrapUserProfileId: "alice",
+    });
+    expect(context.sharedPersonaInstructions).not.toContain(body(PERSONAL).trim());
+    expect(context.sharedPersonaInstructions).not.toContain(PERSONAL_USER_CONTEXT_INSTRUCTIONS);
+    return [context.personaInstructions ?? "", context.personalPersonaInstructions ?? ""];
+  };
 
-  const framed = await persona("framed");
-  expect(framed).toContain(body(PERSONAL).trim());
-  expect(framed).not.toContain(PERSONAL_USER_CONTEXT_INSTRUCTIONS);
-  const bare = await persona("bare");
-  expect(bare).toContain("alice.");
-  expect(bare).not.toContain(PERSONAL_USER_CONTEXT_INSTRUCTIONS);
-  expect(await persona("plain")).toContain(PERSONAL_USER_CONTEXT_INSTRUCTIONS);
+  for (const framed of await persona("framed")) {
+    expect(framed).toContain(body(PERSONAL).trim());
+    expect(framed).not.toContain(PERSONAL_USER_CONTEXT_INSTRUCTIONS);
+  }
+  for (const bare of await persona("bare")) {
+    expect(bare).toContain("alice.");
+    expect(bare).not.toContain(PERSONAL_USER_CONTEXT_INSTRUCTIONS);
+  }
+  for (const plain of await persona("plain")) {
+    expect(plain).toContain(PERSONAL_USER_CONTEXT_INSTRUCTIONS);
+  }
 });
