@@ -2,6 +2,7 @@ import { isUtf8 } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { URL } from "node:url";
 import { hasRegisteredSecretValuesForRedaction } from "../logging/secret-redaction-registry.js";
+import { hasSovereignRenderedInstances } from "../logging/sovereign-redaction.js";
 import { warnPluginSdkDeprecation } from "../plugins/sdk-deprecation.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import { resolveEnabledDebugProxySettings, type DebugProxySettings } from "./env.js";
@@ -65,6 +66,14 @@ function protocolFromUrl(url: URL): CaptureProtocol {
   }
 }
 
+function captureNeedsRedaction(redactHeaderValues?: CaptureHeaderValueRedactor): boolean {
+  return (
+    redactHeaderValues !== undefined ||
+    hasRegisteredSecretValuesForRedaction() ||
+    hasSovereignRenderedInstances()
+  );
+}
+
 function redactCaptureUrl(rawUrl: string): URL {
   let url: URL;
   try {
@@ -72,7 +81,7 @@ function redactCaptureUrl(rawUrl: string): URL {
   } catch {
     return new URL("https://redacted.invalid/%5BREDACTED%5D");
   }
-  if (!hasRegisteredSecretValuesForRedaction()) {
+  if (!captureNeedsRedaction()) {
     return url;
   }
   const decodeComponent = (value: string) => {
@@ -147,9 +156,7 @@ function redactCapturePayload(
     return null;
   }
   if (Buffer.isBuffer(value) && !isUtf8(value)) {
-    return redactHeaderValues || hasRegisteredSecretValuesForRedaction()
-      ? REDACTED_CAPTURE_BINARY_PAYLOAD
-      : value;
+    return captureNeedsRedaction(redactHeaderValues) ? REDACTED_CAPTURE_BINARY_PAYLOAD : value;
   }
   const text = typeof value === "string" ? value : value.toString("utf8");
   const redacted = redactCaptureText(text, redactHeaderValues, truncated);
@@ -165,7 +172,7 @@ function redactedCaptureJson(
   redactHeaderValues?: CaptureHeaderValueRedactor,
 ): string | undefined {
   const serialized = stringify(value);
-  if (!serialized || (!redactHeaderValues && !hasRegisteredSecretValuesForRedaction())) {
+  if (!serialized || !captureNeedsRedaction(redactHeaderValues)) {
     return serialized;
   }
   return serialized.replace(/"(?:\\.|[^"\\])*"/gu, (token) => {

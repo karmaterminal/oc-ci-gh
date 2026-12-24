@@ -54,6 +54,11 @@ export function registerSovereignRenderedInstance(text: string, slot: string): v
   state.ordered = undefined;
 }
 
+/** Whether any instance is registered, so a sink must not keep content it cannot inspect. */
+export function hasSovereignRenderedInstances(): boolean {
+  return state.markers.size > 0;
+}
+
 /**
  * Replaces every registered instance in `text` with its marker. `clipped` says the text was cut
  * at its end, so the start of an instance there is replaced too. Every match is found in the

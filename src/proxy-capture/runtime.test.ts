@@ -5,6 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeStallingStream } from "../infra/http-body.test-support.js";
 import { registerSecretValueForRedaction } from "../logging/secret-redaction-registry.js";
 import { resetSecretRedactionRegistryForTest } from "../logging/secret-redaction-registry.test-support.js";
+import {
+  registerSovereignRenderedInstance,
+  resetSovereignRedactionForTests,
+} from "../logging/sovereign-redaction.js";
 import { unstubEnvsAndRestoreMocks } from "../test-utils/mock-cleanup.js";
 import type { DebugProxySettings } from "./env.js";
 import {
@@ -122,6 +126,7 @@ beforeEach(() => {
   events.length = 0;
   storeCall.mockClear();
   resetSecretRedactionRegistryForTest();
+  resetSovereignRedactionForTests();
   fetchTarget.fetch = async () => new Response("{}", { status: 200 });
 });
 
@@ -330,6 +335,62 @@ it("redacts registered credential bytes from otherwise non-UTF-8 frames", () => 
   captureFrame({ flowId: "binary-auth", payload });
 
   expect(events[0]?.dataText).toBe("[REDACTED BINARY PAYLOAD]");
+});
+
+const sovereignPrompt = 'You are the synthetic "prince".\nKeep this line private.';
+
+it("keeps sovereign prompt text out of WebSocket captures with no credential registered", () => {
+  registerSovereignRenderedInstance(sovereignPrompt, "identity.md");
+  const text = Buffer.from(sovereignPrompt, "utf8");
+
+  captureFrame({
+    url: `wss://chat.example.test/socket/${encodeURIComponent(sovereignPrompt)}?q=${encodeURIComponent(sovereignPrompt)}`,
+    payload: Buffer.concat([Buffer.from([0xff, 0x00]), text, Buffer.from([0xfe])]),
+    errorText: `failed with ${sovereignPrompt}`,
+    meta: { detail: sovereignPrompt, nested: { list: [`before ${sovereignPrompt} after`] } },
+  });
+  // A frame cut inside a multi-byte character can't be read as text either.
+  captureFrame({ payload: Buffer.concat([text, Buffer.from("é", "utf8").subarray(0, 1)]) });
+
+  const [frame, cut] = events;
+  expect(frame?.dataText).toBe("[REDACTED BINARY PAYLOAD]");
+  expect(cut?.dataText).toBe("[REDACTED BINARY PAYLOAD]");
+  const meta = JSON.parse(String(frame?.metaJson));
+  expect(meta.detail).toMatch(/^<!-- openclaw:sovereign identity\.md /u);
+  expect(meta.nested.list[0]).toMatch(/^before <!-- openclaw:sovereign identity\.md .* after$/u);
+  expect(decodeURIComponent(JSON.stringify(events))).not.toContain("Keep this line private.");
+});
+
+it("keeps sovereign prompt text out of HTTP captures with no credential registered", async () => {
+  registerSovereignRenderedInstance(sovereignPrompt, "identity.md");
+  const binary = Buffer.concat([Buffer.from([0xff]), Buffer.from(sovereignPrompt, "utf8")]);
+
+  captureHttp({
+    url: "https://api.example.test/v1/messages",
+    method: "POST",
+    requestHeaders: { "content-type": "application/octet-stream" },
+    requestBody: binary,
+    response: new Response(new Uint8Array(binary), {
+      headers: { "content-type": "application/octet-stream" },
+    }),
+    meta: { detail: sovereignPrompt },
+  });
+  await waitForResponseSettled();
+
+  expect(events.map((event) => event.kind)).toEqual(["request", "response"]);
+  for (const event of events) {
+    expect(event.dataText).toBe("[REDACTED BINARY PAYLOAD]");
+    expect(event.metaJson).toContain("openclaw:sovereign identity.md");
+  }
+  expect(JSON.stringify(events)).not.toContain("Keep this line private.");
+});
+
+it("keeps binary payloads as they are when nothing is registered", () => {
+  const payload = Buffer.from([0xff, 0x00, 0x41, 0xfe]);
+
+  captureFrame({ payload });
+
+  expect(events[0]?.dataText).toBe(payload.toString());
 });
 
 it.each([
