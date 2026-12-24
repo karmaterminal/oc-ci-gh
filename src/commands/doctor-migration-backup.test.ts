@@ -543,6 +543,7 @@ describe("Doctor table-scoped migration backup selection", () => {
     const name = path.basename(databasePath);
     return fs
       .readdirSync(directory)
+      .toSorted()
       .filter((entry) => entry === name || entry.startsWith(`${name}-`))
       .map((entry) => [entry, fs.readFileSync(path.join(directory, entry))]);
   }
