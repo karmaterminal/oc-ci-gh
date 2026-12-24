@@ -52,6 +52,10 @@ import {
   fingerprintCodexThreadConfig,
   fingerprintRestrictedThreadConfig,
 } from "./thread-fingerprints.js";
+import type {
+  CodexWarmThreadReuseParams,
+  CodexWarmThreadReuseResult,
+} from "./thread-lifecycle-contexts.js";
 import {
   CodexThreadBackgroundCommandError,
   CodexThreadBindingConflictError,
@@ -65,8 +69,6 @@ import type {
   CodexAppServerThreadLifecycleBinding,
   CodexLiveThreadReleaseParams,
   CodexStartOrResumeThreadParams,
-  CodexWarmThreadReuseParams,
-  CodexWarmThreadReuseResult,
 } from "./thread-lifecycle-types.js";
 import {
   isSameCodexAppServerThreadOwner,

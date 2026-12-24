@@ -18,7 +18,6 @@ import type {
 } from "./session-binding.js";
 import type { CodexThreadConfigurationOptions } from "./thread-configuration-options.js";
 import type { CodexContextEngineThreadBootstrapProjection } from "./thread-context-engine.js";
-import type { CodexThreadRequestContext } from "./thread-lifecycle-preflight.js";
 import type { CodexThreadLifecycleTimingTracker } from "./thread-lifecycle-timing.js";
 
 type CodexAppServerThreadLifecycle = {
@@ -120,45 +119,6 @@ export type CodexThreadResumePreparation = {
   releaseFailedRemoteRuntime: (releasedOnCurrentClient: boolean) => Promise<void>;
   waitForUnload: (requireClosed?: boolean) => Promise<boolean>;
 };
-
-export type CodexResumeThreadContext = CodexThreadRequestContext & {
-  binding: CodexAppServerThreadBinding;
-  requireRestrictedThreadConfigFingerprint?: boolean;
-  stageBindingReplacement: (operation: string) => void;
-  prebuiltPluginThreadConfig?: CodexPluginThreadConfig;
-  buildLoadedPluginThreadConfig?: (
-    binding: CodexAppServerThreadBinding,
-  ) => Promise<CodexPluginThreadConfig | undefined>;
-  prebuiltFinalConfigPatch?: CodexThreadFinalConfigPatchResult;
-  prepareResume: () => Promise<CodexThreadResumePreparation>;
-  releaseRetainedThread: (assertCurrent: () => void) => Promise<boolean>;
-};
-
-export type CodexStartThreadContext = CodexThreadRequestContext & {
-  prebuiltPluginThreadConfig?: CodexPluginThreadConfig;
-  preserveExistingBinding: boolean;
-  rotatedContextEngineBinding: boolean;
-  replacementPredecessor?: CodexAppServerThreadBinding;
-};
-
-export type CodexWarmThreadReuseParams = CodexThreadRequestContext & {
-  params: CodexStartOrResumeThreadParams;
-  binding: CodexAppServerThreadBinding;
-  clientId?: string;
-  requireRestrictedThreadConfigFingerprint?: boolean;
-  buildLoadedPluginThreadConfig: (
-    binding: CodexAppServerThreadBinding,
-  ) => Promise<CodexPluginThreadConfig | undefined>;
-};
-
-export type CodexWarmThreadReuseResult =
-  | {
-      kind: "ready";
-      binding: CodexAppServerThreadLifecycleBinding;
-      cleanupOnFailure?: () => Promise<void>;
-    }
-  | { kind: "rotate" }
-  | { kind: "resume"; prebuiltFinalConfigPatch?: CodexThreadFinalConfigPatchResult };
 
 export type CodexLiveThreadReleaseParams = {
   client: CodexAppServerClient;
