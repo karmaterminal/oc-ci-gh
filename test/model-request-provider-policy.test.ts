@@ -122,6 +122,7 @@ it.each([
       providers["google-interactions"],
       {},
       "turn",
+      undefined,
     )(googleModel("google-interactions"), { messages }, { apiKey: "fixture" });
     expect((await stream.result()).stopReason).toBe("stop");
     expect(wire).toHaveBeenCalledOnce();
