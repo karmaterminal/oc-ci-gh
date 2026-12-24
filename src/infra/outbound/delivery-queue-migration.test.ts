@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { expectDefined } from "@openclaw/normalization-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSolidPngBuffer } from "../../../test/helpers/image-fixtures.js";
 import { createMessageReceiptFromOutboundResults } from "../../channels/message/receipt.js";
@@ -21,9 +22,11 @@ import {
   OUTBOUND_LEGACY_PREPARATION_QUEUE_NAME,
 } from "./delivery-queue-media-staging.js";
 import { migrateLegacyPendingOutboundDeliveries } from "./delivery-queue-migration.js";
+import { resolveUnknownSendRecovery } from "./delivery-queue-recovery-policy.js";
 import { recoverPendingDeliveries } from "./delivery-queue-recovery.js";
 import {
   enqueueDelivery,
+  loadPendingDelivery,
   markDeliveryPlatformOutcomeUnknown,
   markDeliveryPlatformSendAttemptStarted,
   reserveDeliveryAttempt,
@@ -487,8 +490,8 @@ describe("outbound prepared queue migration", () => {
     expect(getDeliveryQueueEntryStatus(OUTBOUND_DELIVERY_QUEUE_NAME, id, tmpDir())).toBeUndefined();
   });
 
-  it("emits one terminal observer event for every payload in a reconciled batch", async () => {
-    const id = await enqueueBatch("first prepared", "second prepared");
+  it.each([1, 2])("emits only source-proven terminal events (%i payloads)", async (count) => {
+    const id = await enqueueBatch(...["first prepared", "second prepared"].slice(0, count));
     await reserveDeliveryAttempt(id, 1, tmpDir());
     await markDeliveryPlatformSendAttemptStarted(id, tmpDir());
     await markDeliveryPlatformOutcomeUnknown(id, tmpDir());
@@ -507,13 +510,26 @@ describe("outbound prepared queue migration", () => {
       }),
     );
 
-    await recover(vi.fn());
+    const deliver = vi.fn();
+    const summary = await recover(deliver);
+    expect(deliver).not.toHaveBeenCalled();
 
+    if (count === 2) {
+      expect(summary).toMatchObject({ recovered: 0, failed: 1 });
+      const pending = expectDefined(
+        await loadPendingDelivery(id, tmpDir()),
+        "unconfirmed reconciled delivery",
+      );
+      expect(pending.recoveryState).toBe("unknown_after_send");
+      expect(resolveUnknownSendRecovery(pending, null)).toMatchObject({ status: "terminal" });
+      expect(hookMocks.runMessageSent).not.toHaveBeenCalled();
+      return;
+    }
+
+    expect(summary).toMatchObject({ recovered: 1, failed: 0 });
+    await expect(loadPendingDelivery(id, tmpDir())).resolves.toBeNull();
     expectSentEvents(
-      [
-        { content: "first prepared", messageId: "mx-first", success: true },
-        { content: "second prepared", messageId: "mx-second", success: true },
-      ],
+      [{ content: "first prepared", messageId: "mx-first", success: true }],
       expect.objectContaining({ channelId: "matrix" }),
     );
   });
