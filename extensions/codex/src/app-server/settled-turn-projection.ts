@@ -92,7 +92,11 @@ class HistoryProjection {
 
   private projectUserMessage(message: Extract<AgentMessage, { role: "user" }>): void {
     const upstreamUserText = readUpstreamUserText(message);
+    const skipBlank = this.oversized === "omit" && !upstreamUserText && !hasPersistedMedia(message);
     if (typeof message.content === "string") {
+      if (skipBlank && !message.content.trim()) {
+        return;
+      }
       const text = upstreamUserText
         ? this.requireBoundedText(upstreamUserText, MAX_PROJECTION_BYTES)
         : !message.content.trim() && hasPersistedMedia(message)
@@ -145,6 +149,12 @@ class HistoryProjection {
       }
     }
     if (!hasText) {
+      if (
+        skipBlank &&
+        message.content.every((part) => part.type === "text" && typeof part.text === "string")
+      ) {
+        return;
+      }
       throw new CodexHistoryRejection("invalid_content");
     }
     this.appendItem({ type: "message", role: "user", content });
