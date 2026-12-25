@@ -3546,6 +3546,13 @@ describe("subagent registry lifecycle hardening", () => {
     { requesterSessionKey: "main", recorded: "rev", live: "rev", settles: true },
     { requesterSessionKey: "agent:main:main", recorded: "rev", live: "rev", settles: true },
     { requesterSessionKey: "main", recorded: undefined, live: undefined, settles: true },
+    {
+      requesterSessionKey: "main",
+      recorded: "rev",
+      live: "rev",
+      liveChainId: "chain-of-a-later-turn",
+      settles: true,
+    },
     { requesterSessionKey: "main", recorded: undefined, live: "after-reset", settles: false },
     {
       requesterSessionKey: "main",
@@ -3555,12 +3562,12 @@ describe("subagent registry lifecycle hardening", () => {
       settles: false,
     },
   ])(
-    "give-up for $requesterSessionKey (recorded=$recorded, live=$live, session=$liveSessionId) settles: $settles",
-    async ({ requesterSessionKey, recorded, live, liveSessionId, settles }) => {
+    "give-up for $requesterSessionKey (recorded=$recorded, live=$live, session=$liveSessionId, chain=$liveChainId) settles: $settles",
+    async ({ requesterSessionKey, recorded, live, liveSessionId, liveChainId, settles }) => {
       const requester = {
         sessionId: liveSessionId ?? "requester-session",
         lifecycleRevision: live,
-        continuationChainId: "requester-chain",
+        continuationChainId: liveChainId ?? "requester-chain",
         updatedAt: 1,
       };
       using entryRead = vi
@@ -3571,7 +3578,7 @@ describe("subagent registry lifecycle hardening", () => {
         requesterAgentId: "main",
         completionRequesterSessionId: "requester-session",
         completionRequesterLifecycleRevision: recorded,
-        completionRequesterContinuationChainId: requester.continuationChainId,
+        completionRequesterContinuationChainId: "requester-chain",
         endedAt: 4_000,
         endedReason: SUBAGENT_ENDED_REASON_COMPLETE,
         expectsCompletionMessage: true,
