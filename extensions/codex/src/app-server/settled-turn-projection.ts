@@ -54,6 +54,7 @@ class HistoryProjection {
   readonly items: JsonValue[] = [];
   readonly pending = new Map<string, string>();
   private readonly expandedUsers: { index: number; sent: () => JsonValue }[] = [];
+  private sentRejection?: CodexHistoryRejection;
   completedResults = 0;
   omitted = false;
   bytes = 0;
@@ -349,10 +350,23 @@ class HistoryProjection {
     while (this.bytes > MAX_PROJECTION_BYTES) {
       const expanded = this.expandedUsers.shift();
       if (!expanded) {
+        if (this.sentRejection) {
+          throw this.sentRejection;
+        }
         this.exceedLimit("byte_limit");
         return;
       }
-      const replacement = expanded.sent();
+      let replacement: JsonValue;
+      try {
+        replacement = expanded.sent();
+      } catch (error) {
+        if (!(error instanceof CodexHistoryRejection)) {
+          throw error;
+        }
+        // Its accepted expanded text stays; a later prompt may still free enough room.
+        this.sentRejection ??= error;
+        continue;
+      }
       const saved = responseItemBytes(this.items[expanded.index]!) - responseItemBytes(replacement);
       if (saved > 0) {
         this.items[expanded.index] = replacement;

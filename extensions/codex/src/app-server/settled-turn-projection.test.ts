@@ -373,6 +373,29 @@ describe("projectSettledCodexMessages", () => {
     expect(() => project(sent, "x".repeat(512 * 1024 + 1))).toThrow("field_limit");
   });
 
+  it.each([
+    ["is too long as sent", { content: "s".repeat(64 * 1024 + 1) }],
+    ["has unreadable media", { content: "", __openclaw: { media: [{ kind: "unknown" }] } }],
+  ])("keeps an earlier expanded message that %s when a later one frees the room", (_, earlier) => {
+    const project = (laterSent: string) =>
+      projectSettledCodexMessages([
+        attachUpstreamUserText(message({ role: "user", ...earlier }), "short"),
+        attachUpstreamUserText(
+          message({ role: "user", content: laterSent }),
+          "x".repeat(400 * 1024),
+        ),
+        message({ role: "user", content: "a".repeat(60 * 1024) }),
+        message({ role: "user", content: "b".repeat(60 * 1024) }),
+        toolCall(),
+        toolResult(),
+      ]);
+    expect(project("Send the notice.").slice(0, 2)).toEqual([
+      { type: "message", role: "user", content: [{ type: "input_text", text: "short" }] },
+      sentWithoutContext("Send the notice."),
+    ]);
+    expect(() => project("s".repeat(64 * 1024 + 1))).toThrow(CodexHistoryRejection);
+  });
+
   it("still rejects a turn above the byte limit without its expanded context", () => {
     expect(() =>
       projectSettledCodexMessages([
