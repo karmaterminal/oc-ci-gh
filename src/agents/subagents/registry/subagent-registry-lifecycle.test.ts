@@ -3542,13 +3542,32 @@ describe("subagent registry lifecycle hardening", () => {
     },
   );
 
-  it.each(["main", "agent:main:main"])(
-    "settles a given-up return in history when its spawn recorded the requester as %s",
-    async (requesterSessionKey) => {
+  it.each([
+    { requesterSessionKey: "main", recorded: "rev", live: "rev", settles: true },
+    { requesterSessionKey: "agent:main:main", recorded: "rev", live: "rev", settles: true },
+    { requesterSessionKey: "main", recorded: undefined, live: undefined, settles: true },
+    {
+      requesterSessionKey: "main",
+      recorded: "rev",
+      live: "rev",
+      liveChainId: "chain-of-a-later-turn",
+      settles: true,
+    },
+    { requesterSessionKey: "main", recorded: undefined, live: "after-reset", settles: false },
+    {
+      requesterSessionKey: "main",
+      recorded: undefined,
+      live: undefined,
+      liveSessionId: "replacement-session",
+      settles: false,
+    },
+  ])(
+    "give-up for $requesterSessionKey (recorded=$recorded, live=$live, session=$liveSessionId, chain=$liveChainId) settles: $settles",
+    async ({ requesterSessionKey, recorded, live, liveSessionId, liveChainId, settles }) => {
       const requester = {
-        sessionId: "requester-session",
-        lifecycleRevision: "requester-revision",
-        continuationChainId: "requester-chain",
+        sessionId: liveSessionId ?? "requester-session",
+        lifecycleRevision: live,
+        continuationChainId: liveChainId ?? "requester-chain",
         updatedAt: 1,
       };
       using entryRead = vi
@@ -3557,9 +3576,9 @@ describe("subagent registry lifecycle hardening", () => {
       const entry = createRunEntry({
         requesterSessionKey,
         requesterAgentId: "main",
-        completionRequesterSessionId: requester.sessionId,
-        completionRequesterLifecycleRevision: requester.lifecycleRevision,
-        completionRequesterContinuationChainId: requester.continuationChainId,
+        completionRequesterSessionId: "requester-session",
+        completionRequesterLifecycleRevision: recorded,
+        completionRequesterContinuationChainId: "requester-chain",
         endedAt: 4_000,
         endedReason: SUBAGENT_ENDED_REASON_COMPLETE,
         expectsCompletionMessage: true,
@@ -3579,8 +3598,8 @@ describe("subagent registry lifecycle hardening", () => {
       await join();
 
       expect(entryRead).toHaveBeenCalledWith("agent:main:main", "main");
-      expect(settle).toHaveBeenCalledOnce();
-      expect(readLifecycleRun(entry).delivery?.status).not.toBe("not_required");
+      expect(settle).toHaveBeenCalledTimes(settles ? 1 : 0);
+      expect(readLifecycleRun(entry).delivery?.status).toBe(settles ? "delivered" : "not_required");
     },
   );
 

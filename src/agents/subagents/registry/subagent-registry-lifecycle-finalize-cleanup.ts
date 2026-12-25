@@ -1,4 +1,4 @@
-import { matchesContinuationRequesterIncarnation } from "../../../auto-reply/continuation/delegate-fold-payment.js";
+import { matchesContinuationRequesterSession } from "../../../auto-reply/continuation/delegate-fold-payment.js";
 import { stripContinuationSignal } from "../../../auto-reply/continuation/signal.js";
 import { getRuntimeConfigSnapshot } from "../../../config/runtime-snapshot.js";
 import {
@@ -440,9 +440,7 @@ export const finalizeResumedAnnounceGiveUp = async (
   const continuationEnabled =
     params.getRuntimeConfig().agents?.defaults?.continuation?.enabled === true;
   const hasProvedRequesterTuple = Boolean(
-    entry.completionRequesterSessionId &&
-    entry.completionRequesterLifecycleRevision &&
-    entry.completionRequesterContinuationChainId,
+    entry.completionRequesterSessionId && entry.completionRequesterContinuationChainId,
   );
   let liveRequesterMatchesOrigin = hasProvedRequesterTuple;
   if (continuationEnabled && hasProvedRequesterTuple) {
@@ -456,10 +454,9 @@ export const finalizeResumedAnnounceGiveUp = async (
         ),
         requesterAgentId,
       );
-      liveRequesterMatchesOrigin = matchesContinuationRequesterIncarnation(liveRequesterEntry, {
+      liveRequesterMatchesOrigin = matchesContinuationRequesterSession(liveRequesterEntry, {
         sessionId: entry.completionRequesterSessionId!,
-        lifecycleRevision: entry.completionRequesterLifecycleRevision!,
-        chainId: entry.completionRequesterContinuationChainId!,
+        lifecycleRevision: entry.completionRequesterLifecycleRevision,
       });
     } catch {
       liveRequesterMatchesOrigin = false;

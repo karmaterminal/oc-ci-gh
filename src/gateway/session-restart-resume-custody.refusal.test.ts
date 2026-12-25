@@ -77,9 +77,9 @@ afterEach(() => {
   restore.mockRestore();
 });
 
-function openChat(name: string) {
+function openChat(name: string, revision: string | null = `${name}-rev`) {
   const sessionKey = `agent:main:dashboard:${name}`;
-  const entry = { sessionId: name, lifecycleRevision: `${name}-rev`, updatedAt: 1 };
+  const entry = { sessionId: name, lifecycleRevision: revision ?? undefined, updatedAt: 1 };
   replaceSessionEntrySync({ ...target(), sessionKey }, entry);
   return { sessionKey, ...entry };
 }
@@ -749,6 +749,15 @@ it.for([
     liveChainId: "repl-chain",
   },
   {
+    name: "replacement when neither session has a revision",
+    recordedSessionId: "orig-sess",
+    recordedRevision: undefined,
+    recordedChainId: "orig-chain",
+    liveSessionId: "repl-sess",
+    liveRevision: undefined,
+    liveChainId: "orig-chain",
+  },
+  {
     name: "missing recorded session id",
     recordedSessionId: undefined,
     recordedRevision: "orig-rev",
@@ -783,6 +792,7 @@ it.for([
     liveSessionId: "live-sess",
     liveRevision: "orig-rev",
     liveChainId: "different-chain",
+    told: true,
   },
   {
     name: "missing recorded chain against live named chain at same session id and revision",
@@ -794,7 +804,7 @@ it.for([
     liveChainId: "live-named-chain",
   },
 ])(
-  "refuses/holds visibly without debiting or notifying on $name through complete recovery",
+  "holds the charge visibly on $name through complete recovery, and tells only the session that asked",
   ({
     name,
     recordedSessionId,
@@ -803,6 +813,7 @@ it.for([
     liveSessionId,
     liveRevision,
     liveChainId,
+    told = false,
   }) =>
     withState(async () => {
       const slug = name.replaceAll(/[^a-z0-9]+/g, "-");
@@ -859,7 +870,7 @@ it.for([
         warnings.some((line) =>
           line.includes("because the original requester incarnation could not be proven"),
         ),
-      ).toBe(true);
+      ).toBe(!told);
       expect(warnings.some((line) => line.includes("older than 7 days"))).toBe(false);
 
       // Fresh-process SQLite readback confirms no debit, no receipt, and visibly held cohort with all recorded fields.
@@ -903,7 +914,7 @@ it.for([
       };
       expect(fresh.tokens).toBe(200);
       expect(fresh.receipts).toEqual([]);
-      expect(await notices(liveChat)).toEqual([]);
+      expect(await notices(liveChat)).toHaveLength(told ? 1 : 0);
       expect(fresh.cohorts).toHaveLength(1);
       expect(fresh.cohorts[0]).toMatchObject({
         state: "held",
@@ -916,9 +927,9 @@ it.for([
     }),
 );
 
-it("matches an unnamed-root requester when provably recorded as unnamed root and live chain is absent", () =>
+it.for(["root-rev", null])("credits the unchanged unnamed root (revision %s)", (revision) =>
   withState(async () => {
-    const chat = openChat("unnamed-root-positive");
+    const chat = openChat("unnamed-root-positive", revision);
     replaceSessionEntrySync(
       { ...target(), sessionKey: chat.sessionKey },
       {
@@ -972,7 +983,8 @@ it("matches an unnamed-root requester when provably recorded as unnamed root and
     expect(updated?.continuationChainFoldReceipts?.length).toBe(1);
     expect(subagentRuns.get(child.runId)?.delivery?.status).toBe("discarded");
     expect(await notices(chat)).toHaveLength(1);
-  }));
+  }),
+);
 
 it("pays a real-registered named requester once (1000->1500) and preserves true original named chain on held cohorts after pre-accounting replacement", () =>
   withState(async () => {
@@ -2231,7 +2243,7 @@ it("closes A9 ledger findings: A3/A4 durable retry + cold restart, A5 decode rou
     });
   }));
 
-it("closes A10 ledger findings: A1 rejects chain-only change on ordinary notice, A2 fails closed on omitted runtime capture, and A5 holds predecessor marker without expectedRequesterOccurrence", () =>
+it("closes A10 ledger findings: A1 returns an answer after a chain-only change without charging it, A2 fails closed on omitted runtime capture, and A5 holds predecessor marker without expectedRequesterOccurrence", () =>
   withState(async () => {
     const out = execFileSync(
       "node",
@@ -2327,7 +2339,7 @@ it("closes A10 ledger findings: A1 rejects chain-only change on ordinary notice,
          const a5Record = await getDelegateRecord(claimed[0].flowId);
 
          console.log("A10_RESULT=" + JSON.stringify({
-           a1ChangedSuppressed: Boolean(changedCoord.requesterIdentityUnproven),
+           a1Refused: Boolean(changedCoord.requesterIdentityUnproven),
            a1RequesterTokens: rAfterChanged?.continuationChainTokens ?? null,
            a5CountAfter: a5After?.continuationChainCount ?? null,
            a5TokensAfter: a5After?.continuationChainTokens ?? null,
@@ -2340,7 +2352,7 @@ it("closes A10 ledger findings: A1 rejects chain-only change on ordinary notice,
     const line = out.split("\n").find((l) => l.startsWith("A10_RESULT="));
     expect(line).toBeDefined();
     expect(JSON.parse(line!.slice("A10_RESULT=".length))).toEqual({
-      a1ChangedSuppressed: true,
+      a1Refused: false,
       a1RequesterTokens: 1000,
       a5CountAfter: 1,
       a5TokensAfter: 30,
@@ -2367,11 +2379,11 @@ it("closes A11 ledger findings: A1 uses fresh durable requester read before noti
          setRuntimeConfigSnapshot(cfg);
          const { resolveSessionStorePathCore } = await imp("src/config/sessions/paths.ts");
          const { replaceSessionEntrySync, loadSessionEntry } = await imp("src/config/sessions/session-accessor.sqlite-entry.ts");
-         const { matchesContinuationRequesterIncarnation, UNNAMED_ROOT_REQUESTER_CHAIN_ID } = await imp("src/auto-reply/continuation/delegate-fold-payment.ts");
+         const { matchesContinuationRequesterSession, UNNAMED_ROOT_REQUESTER_CHAIN_ID } = await imp("src/auto-reply/continuation/delegate-fold-payment.ts");
          const { createSubagentAnnounceEntryReaders } = await imp("src/agents/subagents/announce/subagent-announce-owner-coordination.ts");
          const storePath = resolveSessionStorePathCore(undefined, { agentId: "main" });
 
-         // (A1) Chain changes AFTER origin read: cached read stays stale, fresh ({ refresh: true }) read rejects.
+         // (A1) The requester is replaced AFTER origin read: cached read stays stale, fresh ({ refresh: true }) read rejects.
          const rKey = "agent:main:dashboard:a11-fresh-read";
          replaceSessionEntrySync({ agentId: "main", storePath, sessionKey: rKey }, {
            sessionId: "r-a11-sess", lifecycleRevision: "r-a11-rev", updatedAt: 1,
@@ -2384,17 +2396,25 @@ it("closes A11 ledger findings: A1 uses fresh durable requester read before noti
          };
          const readers = createSubagentAnnounceEntryReaders();
          const originRead = await readers.readRequesterSessionEntry(rKey, "main");
-         const originMatched = matchesContinuationRequesterIncarnation(originRead.entry, target);
-         // Mutate ONLY continuationChainId on disk between origin read and notice delivery.
+         const originMatched = matchesContinuationRequesterSession(originRead.entry, target);
+         // An ordinary turn gives the same session a new chain: still the session that asked.
          replaceSessionEntrySync({ agentId: "main", storePath, sessionKey: rKey }, {
            sessionId: "r-a11-sess", lifecycleRevision: "r-a11-rev", updatedAt: 2,
            continuationChainId: "later-chain-a11", continuationChainTokens: 1500,
          });
+         const laterTurnRead = await readers.readRequesterSessionEntry(rKey, "main", { refresh: true });
+         const laterTurnMatched = laterTurnRead.entry?.continuationChainId === "later-chain-a11" &&
+           matchesContinuationRequesterSession(laterTurnRead.entry, target);
+         // Replace the requester on disk between origin read and notice delivery.
+         replaceSessionEntrySync({ agentId: "main", storePath, sessionKey: rKey }, {
+           sessionId: "r-a11-sess", lifecycleRevision: "r-a11-rev-2", updatedAt: 3,
+           continuationChainId: "later-chain-a11", continuationChainTokens: 1500,
+         });
          const freshRead = await readers.readRequesterSessionEntry(rKey, "main", { refresh: true });
-         const freshMatched = matchesContinuationRequesterIncarnation(freshRead.entry, target);
+         const freshMatched = matchesContinuationRequesterSession(freshRead.entry, target);
          const announceSrc = readFileSync(path.join(process.cwd(), "src/agents/subagents/announce/subagent-announce.ts"), "utf8");
          const announceUsesRefresh = announceSrc.includes("{ refresh: true }");
-         // Delivery-admission fence (Ronan cut): chain changed AFTER fresh read, BEFORE direct delivery admission.
+         // Delivery-admission fence (Ronan cut): requester replaced AFTER fresh read, BEFORE direct delivery admission.
          const { sendSubagentAnnounceDirectly } = await imp("src/agents/subagents/announce/subagent-announce-direct-delivery.ts");
          const directResult = await sendSubagentAnnounceDirectly({
            requesterSessionKey: rKey,
@@ -2438,6 +2458,7 @@ it("closes A11 ledger findings: A1 uses fresh durable requester read before noti
 
          console.log("A11_RESULT=" + JSON.stringify({
            originMatched,
+           laterTurnMatched,
            freshMatched,
            announceUsesRefresh,
            directFenceReason: directResult.reason ?? null,
@@ -2455,6 +2476,7 @@ it("closes A11 ledger findings: A1 uses fresh durable requester read before noti
     expect(line).toBeDefined();
     expect(JSON.parse(line!.slice("A11_RESULT=".length))).toEqual({
       originMatched: true,
+      laterTurnMatched: true,
       freshMatched: false,
       announceUsesRefresh: true,
       directFenceReason: "requester_incarnation_mismatch",
@@ -2466,7 +2488,7 @@ it("closes A11 ledger findings: A1 uses fresh durable requester read before noti
     });
   }));
 
-it("closes A12 ledger findings: A1 enforces original chainId at final PreparedSessionRun admission and A5 holds planless interrupted claims with zero requester writes", () =>
+it("closes A12 ledger findings: A1 admits the same session on a later chain and refuses a replaced one at final PreparedSessionRun admission, and A5 holds planless interrupted claims with zero requester writes", () =>
   withState(async () => {
     const out = execFileSync(
       "node",
@@ -2484,10 +2506,9 @@ it("closes A12 ledger findings: A1 enforces original chainId at final PreparedSe
          setRuntimeConfigSnapshot(cfg);
          const { resolveSessionStorePathCore } = await imp("src/config/sessions/paths.ts");
          const { replaceSessionEntrySync, loadSessionEntry } = await imp("src/config/sessions/session-accessor.sqlite-entry.ts");
-         const { UNNAMED_ROOT_REQUESTER_CHAIN_ID } = await imp("src/auto-reply/continuation/delegate-fold-payment.ts");
          const storePath = resolveSessionStorePathCore(undefined, { agentId: "main" });
 
-         // (A1) Final admission check via PreparedSessionRun + assertExpectedExistingSession must reject chain-only change.
+         // (A1) Final admission check via PreparedSessionRun + assertExpectedExistingSession.
          const inProc = await imp("src/gateway/in-process-session-run.ts");
          const expectedSess = await imp("src/gateway/server-methods/agent-expected-session.ts");
          const boundReq = inProc.bindInProcessSessionRun(
@@ -2496,48 +2517,34 @@ it("closes A12 ledger findings: A1 enforces original chainId at final PreparedSe
              sessionKey: "agent:main:dashboard:a12-admit",
              sessionId: "sess-a12",
              lifecycleRevision: "rev-a12",
-             continuationChainId: UNNAMED_ROOT_REQUESTER_CHAIN_ID,
              runId: "run-a12-admit",
            },
          );
-         const carriedChain = typeof inProc.readInProcessSessionRunContinuationChainId === "function"
-           ? inProc.readInProcessSessionRunContinuationChainId(boundReq)
-           : undefined;
          const resolvedConstraint = expectedSess.resolveExpectedExistingSessionConstraint({
            canUseInternalRuntimeHandoff: true,
            expectedExistingSessionId: boundReq.expectedExistingSessionId,
            expectedExistingSessionLifecycleRevision: boundReq.expectedExistingSessionLifecycleRevision,
-           expectedExistingSessionContinuationChainId: carriedChain,
          });
-         let admissionRefusedChangedChain = false;
-         try {
-           expectedSess.assertExpectedExistingSession({
-             constraint: resolvedConstraint.ok ? resolvedConstraint.constraint : undefined,
-             entry: {
-               sessionId: "sess-a12",
-               lifecycleRevision: "rev-a12",
-               continuationChainId: "later-chain-a12",
-               updatedAt: 2,
-             },
-             message: "requester incarnation changed",
-           });
-         } catch (err) {
-           admissionRefusedChangedChain = err instanceof expectedSess.ExpectedExistingSessionChangedError;
-         }
-         let admissionAllowedMatchedRoot = true;
-         try {
-           expectedSess.assertExpectedExistingSession({
-             constraint: resolvedConstraint.ok ? resolvedConstraint.constraint : undefined,
-             entry: {
-               sessionId: "sess-a12",
-               lifecycleRevision: "rev-a12",
-               updatedAt: 1,
-             },
-             message: "requester incarnation changed",
-           });
-         } catch {
-           admissionAllowedMatchedRoot = false;
-         }
+         const admits = (entry) => {
+           try {
+             expectedSess.assertExpectedExistingSession({
+               constraint: resolvedConstraint.ok ? resolvedConstraint.constraint : undefined,
+               entry: { updatedAt: 2, ...entry },
+               message: "requester changed",
+             });
+             return true;
+           } catch (err) {
+             if (err instanceof expectedSess.ExpectedExistingSessionChangedError) return false;
+             throw err;
+           }
+         };
+         const a1 = {
+           sameSession: admits({ sessionId: "sess-a12", lifecycleRevision: "rev-a12" }),
+           laterChain: admits({ sessionId: "sess-a12", lifecycleRevision: "rev-a12", continuationChainId: "later-chain-a12" }),
+           otherRevision: admits({ sessionId: "sess-a12", lifecycleRevision: "rev-a12-2" }),
+           lostRevision: admits({ sessionId: "sess-a12" }),
+           otherSession: admits({ sessionId: "sess-a12-2", lifecycleRevision: "rev-a12" }),
+         };
 
          // (A5) Planless interrupted predecessor claim (no persistedChainState, no expectedRequesterOccurrence, no child):
          // must NOT touch updatedAt or sparse continuationChainTokens, and must keep claim status running.
@@ -2563,9 +2570,7 @@ it("closes A12 ledger findings: A1 enforces original chainId at final PreparedSe
          const a5Record = await getDelegateRecord(claimed[0].flowId);
 
          console.log("A12_RESULT=" + JSON.stringify({
-           carriedChain: carriedChain ?? null,
-           admissionRefusedChangedChain,
-           admissionAllowedMatchedRoot,
+           a1,
            a5UpdatedAtUnchanged: a5After?.updatedAt === laterUpdatedAt,
            a5TokensStillUndefined: a5After?.continuationChainTokens === undefined,
            a5ClaimStatus: a5Record?.status ?? null,
@@ -2577,9 +2582,13 @@ it("closes A12 ledger findings: A1 enforces original chainId at final PreparedSe
     const line = out.split("\n").find((l) => l.startsWith("A12_RESULT="));
     expect(line).toBeDefined();
     expect(JSON.parse(line!.slice("A12_RESULT=".length))).toEqual({
-      carriedChain: "__unnamed_root_requester__",
-      admissionRefusedChangedChain: true,
-      admissionAllowedMatchedRoot: true,
+      a1: {
+        sameSession: true,
+        laterChain: true,
+        otherRevision: false,
+        lostRevision: false,
+        otherSession: false,
+      },
       a5UpdatedAtUnchanged: true,
       a5TokensStillUndefined: true,
       a5ClaimStatus: "running",

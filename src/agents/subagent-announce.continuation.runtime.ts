@@ -10,7 +10,7 @@ import {
   getDelegateRecord,
   type QueuedDelegateCutoff,
 } from "../auto-reply/continuation/delegate-flow-store.js";
-import { matchesContinuationRequesterIncarnation } from "../auto-reply/continuation/delegate-fold-payment.js";
+import { matchesContinuationRequesterSession } from "../auto-reply/continuation/delegate-fold-payment.js";
 import {
   createContinuationOwnerSessionLoader,
   registerContinuationDelegateDispatchClaim,
@@ -296,7 +296,7 @@ async function coordinateSubagentContinuationInOwnedWork(params: {
   requesterIdentityUnproven?: boolean;
   expectedRequesterTarget?: {
     sessionId: string;
-    lifecycleRevision: string;
+    lifecycleRevision?: string;
     chainId: string;
   };
 }> {
@@ -341,15 +341,15 @@ async function coordinateSubagentContinuationInOwnedWork(params: {
     }
   }
   const originHasFullRequesterBinding = Boolean(
-    originRun?.completionRequesterSessionId &&
-    originRun.completionRequesterLifecycleRevision &&
-    originRun.completionRequesterContinuationChainId,
+    originRun?.completionRequesterSessionId && originRun.completionRequesterContinuationChainId,
   );
   const provedOriginTarget =
     originHasFullRequesterBinding && originRun
       ? {
           sessionId: originRun.completionRequesterSessionId!,
-          lifecycleRevision: originRun.completionRequesterLifecycleRevision!,
+          ...(originRun.completionRequesterLifecycleRevision
+            ? { lifecycleRevision: originRun.completionRequesterLifecycleRevision }
+            : {}),
           chainId: originRun.completionRequesterContinuationChainId!,
         }
       : undefined;
@@ -359,11 +359,10 @@ async function coordinateSubagentContinuationInOwnedWork(params: {
   const liveRequesterMatchesOrigin = Boolean(
     provedOriginTarget &&
     typeof liveRequesterEntry?.sessionId === "string" &&
-    matchesContinuationRequesterIncarnation(
+    matchesContinuationRequesterSession(
       {
         sessionId: liveRequesterEntry.sessionId,
         lifecycleRevision: liveRequesterEntry.lifecycleRevision,
-        continuationChainId: liveRequesterEntry.continuationChainId,
       },
       provedOriginTarget,
     ),

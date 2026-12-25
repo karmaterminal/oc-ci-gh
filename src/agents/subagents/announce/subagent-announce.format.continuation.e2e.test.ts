@@ -412,6 +412,63 @@ describe("subagent announce continuation trigger", () => {
     expect(call.params?.continuationTrigger).toBe("subagent-return");
   });
 
+  it.each([
+    { name: "returns to a requester that never had a revision", delivered: true },
+    {
+      name: "returns to a requester that took another turn while the child worked",
+      now: "same-revision",
+      recorded: "same-revision",
+      chain: "chain-of-the-later-turn",
+      delivered: true,
+    },
+    {
+      name: "refuses a requester that gained a revision since the spawn",
+      now: "revision-after-reset",
+      delivered: false,
+    },
+    {
+      name: "refuses a requester that lost the recorded revision",
+      recorded: "revision-at-spawn",
+      delivered: false,
+    },
+  ])("$name", async ({ now, recorded, chain, delivered }) => {
+    const answer = defaultOutcomeAnnounce.roundOneReply;
+    sessionStore = {
+      [requesterKey]: {
+        ...requesterSession,
+        lifecycleRevision: now,
+        ...(chain ? { continuationChainId: chain } : {}),
+      },
+      [workerKey]: { sessionId: "worker-session" },
+    };
+    setConfigOverride(withContinuationEnabled(configOverride));
+    publishAnnounceRunFixture({
+      ...requesterBinding,
+      completionRequesterLifecycleRevision: recorded,
+      runId: "run-revision",
+      childSessionKey: workerKey,
+      requesterSessionKey: requesterKey,
+      requesterDisplayKey: "main",
+      task: "do thing",
+      cleanup: "keep",
+      createdAt: 10,
+      execution: { endedAt: 20, outcome: { status: "ok" } },
+      completion: { required: true, terminalReply: prepareTerminal(answer), resultText: answer },
+    });
+    transcriptEvents = [finalAnswerEvent("run-revision", answer)];
+
+    expect(
+      await announceWithDefaults({
+        childRunId: "run-revision",
+        expectsCompletionMessage: true,
+        terminalReply: prepareTerminal(answer),
+        childSessionKey: workerKey,
+        requesterSessionKey: "main",
+      }),
+    ).toBe(delivered ? "delivered" : "requester_unproven");
+    expect(agentSpy).toHaveBeenCalledTimes(delivered ? 1 : 0);
+  });
+
   it("omits continuationTrigger when continuation is disabled", async () => {
     await announceWithDefaults({ childRunId: "run-no-continuation-trigger" });
 

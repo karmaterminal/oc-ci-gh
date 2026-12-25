@@ -1,4 +1,4 @@
-import { matchesContinuationRequesterIncarnation } from "../../../auto-reply/continuation/delegate-fold-payment.js";
+import { matchesContinuationRequesterSession } from "../../../auto-reply/continuation/delegate-fold-payment.js";
 import { stripContinuationSignal } from "../../../auto-reply/continuation/signal.js";
 import { deliverGoalCommandResult } from "../../../auto-reply/reply/goal-continuation.js";
 import { isSilentReplyText } from "../../../auto-reply/tokens.js";
@@ -636,6 +636,9 @@ async function runSubagentAnnounceFlowBound(
     }
     if (continuation.requesterIdentityUnproven) {
       shouldDeleteChildSession = false;
+      defaultRuntime.log(
+        `[continuation:return-refused] The requester session is not the one that started this run: requester=${targetRequesterSessionKey} child=${params.childSessionKey} run=${params.childRunId}`,
+      );
       params.onRequesterIdentityUnproven?.();
       return "requester_unproven";
     }
@@ -772,7 +775,7 @@ async function runSubagentAnnounceFlowBound(
               targetRequesterAgentId,
               { refresh: true },
             );
-            latestMatches = matchesContinuationRequesterIncarnation(
+            latestMatches = matchesContinuationRequesterSession(
               latestRequester.entry,
               continuation.expectedRequesterTarget,
             );
