@@ -31,6 +31,22 @@ function toolResult(
   });
 }
 
+function sentWithoutContext(text: string) {
+  return {
+    type: "message",
+    role: "user",
+    content: [
+      {
+        type: "input_text",
+        text:
+          "[Longer context sent with this message was omitted from this bounded recovery context. " +
+          "The message as the person sent it follows.]",
+      },
+      { type: "input_text", text },
+    ],
+  };
+}
+
 describe("projectSettledCodexMessages", () => {
   it("projects a canonical completed tool exchange without exposing reasoning", () => {
     expect(
@@ -255,28 +271,141 @@ describe("projectSettledCodexMessages", () => {
     expect(() => project([{ kind: "unknown" }])).toThrow("invalid_content");
   });
 
-  it("rejects upstream user text above the projection limit", () => {
-    expect(() =>
+  it("uses the message as sent when its expanded prompt is above the projection limit", () => {
+    const evidence = [toolCall(), toolResult()];
+    expect(
       projectSettledCodexMessages([
         attachUpstreamUserText(
-          message({ role: "user", content: "[Telegram metadata] decorated prompt" }),
+          message({ role: "user", content: "Send the notice." }),
+          "x".repeat(512 * 1024 + 1),
+        ),
+        ...evidence,
+      ]),
+    ).toEqual([sentWithoutContext("Send the notice."), ...projectSettledCodexMessages(evidence)]);
+  });
+
+  it("measures an expanded prompt by its serialized size", () => {
+    const project = (upstreamUserText: string) =>
+      projectSettledCodexMessages([
+        attachUpstreamUserText(
+          message({ role: "user", content: "Send the notice." }),
+          upstreamUserText,
+        ),
+        toolCall(),
+        toolResult(),
+      ]);
+    const envelope =
+      project("x").reduce<number>((sum, item) => sum + Buffer.byteLength(JSON.stringify(item)), 0) -
+      1;
+    const largest = "x".repeat(512 * 1024 - envelope);
+    expect(project(largest)[0]).toEqual({
+      type: "message",
+      role: "user",
+      content: [{ type: "input_text", text: largest }],
+    });
+    for (const text of [`${largest}x`, "x\n".repeat(200 * 1024), "\u{1F33F}".repeat(140 * 1024)]) {
+      expect(project(text)[0]).toEqual(sentWithoutContext("Send the notice."));
+    }
+  });
+
+  it("drops expanded context when later evidence needs the room", () => {
+    const later = [
+      message({ role: "user", content: "a".repeat(60 * 1024) }),
+      message({ role: "user", content: "b".repeat(60 * 1024) }),
+      toolCall(),
+      toolResult(),
+    ];
+    const short = attachUpstreamUserText(
+      message({ role: "user", content: "short as sent" }),
+      "short expanded",
+    );
+    expect(
+      projectSettledCodexMessages([
+        short,
+        attachUpstreamUserText(
+          message({ role: "user", content: "Send the notice." }),
+          "x".repeat(400 * 1024),
+        ),
+        ...later,
+      ]),
+    ).toEqual([
+      {
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: "short expanded" }],
+      },
+      sentWithoutContext("Send the notice."),
+      ...projectSettledCodexMessages(later),
+    ]);
+  });
+
+  it("keeps the media marker when a caption-less turn's expanded prompt is too long", () => {
+    const project = (media: unknown[]) =>
+      projectSettledCodexMessages([
+        attachUpstreamUserText(
+          message({ role: "user", content: "", __openclaw: { media } }),
           "x".repeat(512 * 1024 + 1),
         ),
         toolCall(),
         toolResult(),
-      ]),
-    ).toThrow("field_limit");
+      ])[0];
+    expect(project([{ kind: "image", contentType: "image/jpeg" }])).toEqual(
+      sentWithoutContext(MEDIA_ONLY_USER_TEXT),
+    );
+    expect(() => project([{ kind: "unknown" }])).toThrow("invalid_content");
   });
 
-  it("charges upstream user text against the aggregate byte limit", () => {
+  it("bounds the message as sent only when it replaces the expanded prompt", () => {
+    const sent = "s".repeat(64 * 1024 + 1);
+    const project = (content: string, upstreamUserText: string) =>
+      projectSettledCodexMessages([
+        attachUpstreamUserText(message({ role: "user", content }), upstreamUserText),
+        toolCall(),
+        toolResult(),
+      ])[0];
+    for (const content of [sent, ""]) {
+      expect(project(content, "expanded")).toEqual({
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: "expanded" }],
+      });
+    }
+    expect(() => project(sent, "x".repeat(512 * 1024 + 1))).toThrow("field_limit");
+  });
+
+  it.each([
+    ["is too long as sent", { content: "s".repeat(64 * 1024 + 1) }],
+    ["has unreadable media", { content: "", __openclaw: { media: [{ kind: "unknown" }] } }],
+  ])("keeps an earlier expanded message that %s when a later one frees the room", (_, earlier) => {
+    const project = (laterSent: string) =>
+      projectSettledCodexMessages([
+        attachUpstreamUserText(message({ role: "user", ...earlier }), "short"),
+        attachUpstreamUserText(
+          message({ role: "user", content: laterSent }),
+          "x".repeat(400 * 1024),
+        ),
+        message({ role: "user", content: "a".repeat(60 * 1024) }),
+        message({ role: "user", content: "b".repeat(60 * 1024) }),
+        toolCall(),
+        toolResult(),
+      ]);
+    expect(project("Send the notice.").slice(0, 2)).toEqual([
+      { type: "message", role: "user", content: [{ type: "input_text", text: "short" }] },
+      sentWithoutContext("Send the notice."),
+    ]);
+    expect(() => project("s".repeat(64 * 1024 + 1))).toThrow(CodexHistoryRejection);
+  });
+
+  it("still rejects a turn above the byte limit without its expanded context", () => {
     expect(() =>
       projectSettledCodexMessages([
         attachUpstreamUserText(
-          message({ role: "user", content: "decorated" }),
+          message({ role: "user", content: "Send the notice." }),
           "x".repeat(400 * 1024),
         ),
-        message({ role: "user", content: "x".repeat(60 * 1024) }),
-        message({ role: "user", content: "x".repeat(60 * 1024) }),
+        ...Array.from({ length: 9 }, () =>
+          message({ role: "user", content: "x".repeat(60 * 1024) }),
+        ),
         toolCall(),
         toolResult(),
       ]),

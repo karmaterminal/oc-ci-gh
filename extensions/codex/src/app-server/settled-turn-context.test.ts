@@ -271,7 +271,6 @@ it.each(["current prompt", "prior history"] as const)(
 it.each([
   { budget: "items", overflow: 1 },
   { budget: "bytes", overflow: 0 },
-  { budget: "bytes", overflow: 1 },
 ])(
   "preserves current evidence at the $budget limit (overflow=$overflow)",
   async ({ budget, overflow }) => {
@@ -314,6 +313,32 @@ it.each([
     expect(historyMessages).toEqual(before);
   },
 );
+
+it("keeps the message as sent and prior history when the expanded prompt is over the limit", async () => {
+  const settledMessages = settledTurn();
+  const expected = settledItems();
+  const bytes = expected.reduce((sum, item) => sum + Buffer.byteLength(JSON.stringify(item)), 0);
+  settledMessages[0] = attachUpstreamUserText(
+    settledMessages[0],
+    "Send it." + "x".repeat(512 * 1024 - bytes + 1),
+  );
+  const historyMessages = [user("Older context.", "older:prompt"), ...settledMessages];
+  const before = structuredClone(historyMessages);
+  const context = await captureContext(settledMessages, historyMessages);
+  expect(context?.data).toEqual([
+    userItem("Older context."),
+    {
+      type: "message",
+      role: "user",
+      content: [
+        { type: "input_text", text: expect.stringContaining("was omitted") },
+        { type: "input_text", text: "Send it." },
+      ],
+    },
+    ...expected.slice(1),
+  ]);
+  expect(historyMessages).toEqual(before);
+});
 
 it.each([false, true])(
   "keeps tool pairs atomic across steering (oversized=%s)",

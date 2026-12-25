@@ -148,6 +148,38 @@ it("omits a valid oversized tool exchange and retains the complete nearest suffi
   expect(history).toEqual(before);
 });
 
+it.each([
+  ["empty text", ""],
+  ["whitespace text", " \n"],
+  ["empty text parts", [{ type: "text", text: "" }]],
+  ["no parts", []],
+])("projects the settled turn when a prior user message has %s", (_name, content) => {
+  const prior = [
+    message({ role: "user", content }, "prior:prompt"),
+    message({ role: "assistant", content: [{ type: "text", text: "Prior answer." }] }, "prior:a"),
+  ];
+  const result = project(prior);
+  expect(result).toContainEqual(projectedText("assistant", "Prior answer."));
+  expect(result.slice(-3)[0]).toEqual(projectedText("user", "Check the result."));
+});
+
+it("still rejects a prior user message with a malformed text part", () => {
+  const prior = [message({ role: "user", content: [{ type: "text", text: 42 }] }, "prior:prompt")];
+  expect(() => project(prior)).toThrow(CodexHistoryRejection);
+});
+
+it("still rejects a blank user message in the settled turn", () => {
+  const current = exchange("current", "current-call");
+  current[0] = message({ role: "user", content: "" }, "current:prompt");
+  expect(() =>
+    projectVerifiedSettledCodexMessages(current, {
+      mirroredMessages: current,
+      settledMessages: current,
+      turnId: "current",
+    }),
+  ).toThrow(new CodexHistoryRejection("invalid_content"));
+});
+
 const longCallId = `call_prior|${"x".repeat(430)}`;
 const shortCallId = `call_${createHash("sha256").update(longCallId).digest("hex").slice(0, 59)}`;
 

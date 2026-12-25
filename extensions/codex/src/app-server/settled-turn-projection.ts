@@ -46,9 +46,15 @@ function requireToolName(value: unknown): string {
   return name;
 }
 
+const OMITTED_USER_CONTEXT_TEXT =
+  "[Longer context sent with this message was omitted from this bounded recovery context. " +
+  "The message as the person sent it follows.]";
+
 class HistoryProjection {
   readonly items: JsonValue[] = [];
   readonly pending = new Map<string, string>();
+  private readonly expandedUsers: { index: number; sent: () => JsonValue }[] = [];
+  private sentRejection?: CodexHistoryRejection;
   completedResults = 0;
   omitted = false;
   bytes = 0;
@@ -92,17 +98,36 @@ class HistoryProjection {
 
   private projectUserMessage(message: Extract<AgentMessage, { role: "user" }>): void {
     const upstreamUserText = readUpstreamUserText(message);
+    const skipBlank = this.oversized === "omit" && !upstreamUserText && !hasPersistedMedia(message);
     if (typeof message.content === "string") {
-      const text = upstreamUserText
-        ? this.requireBoundedText(upstreamUserText, MAX_PROJECTION_BYTES)
-        : !message.content.trim() && hasPersistedMedia(message)
+      if (skipBlank && !message.content.trim()) {
+        return;
+      }
+      const { content } = message;
+      const sentText = () =>
+        !content.trim() && hasPersistedMedia(message)
           ? MEDIA_ONLY_USER_TEXT
-          : this.requireBoundedText(message.content);
-      this.appendItem({
-        type: "message",
-        role: "user",
-        content: [{ type: "input_text", text }],
-      });
+          : this.requireBoundedText(content);
+      const text = upstreamUserText
+        ? this.requireBoundedText(upstreamUserText, Number.POSITIVE_INFINITY)
+        : sentText();
+      this.appendItem(
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text }],
+        },
+        upstreamUserText && this.oversized === "reject"
+          ? () => ({
+              type: "message",
+              role: "user",
+              content: [
+                { type: "input_text", text: OMITTED_USER_CONTEXT_TEXT },
+                { type: "input_text", text: sentText() },
+              ],
+            })
+          : undefined,
+      );
       return;
     }
     if (!Array.isArray(message.content)) {
@@ -145,6 +170,12 @@ class HistoryProjection {
       }
     }
     if (!hasText) {
+      if (
+        skipBlank &&
+        message.content.every((part) => part.type === "text" && typeof part.text === "string")
+      ) {
+        return;
+      }
       throw new CodexHistoryRejection("invalid_content");
     }
     this.appendItem({ type: "message", role: "user", content });
@@ -303,7 +334,7 @@ class HistoryProjection {
     this.bytes = 0;
   }
 
-  private appendItem(item: JsonValue): void {
+  private appendItem(item: JsonValue, sent?: () => JsonValue): void {
     if (this.omitted) {
       return;
     }
@@ -311,12 +342,37 @@ class HistoryProjection {
       this.exceedLimit("item_limit");
       return;
     }
-    this.bytes += responseItemBytes(item);
-    if (this.bytes > MAX_PROJECTION_BYTES) {
-      this.exceedLimit("byte_limit");
-      return;
+    if (sent) {
+      this.expandedUsers.push({ index: this.items.length, sent });
     }
     this.items.push(item);
+    this.bytes += responseItemBytes(item);
+    while (this.bytes > MAX_PROJECTION_BYTES) {
+      const expanded = this.expandedUsers.shift();
+      if (!expanded) {
+        if (this.sentRejection) {
+          throw this.sentRejection;
+        }
+        this.exceedLimit("byte_limit");
+        return;
+      }
+      let replacement: JsonValue;
+      try {
+        replacement = expanded.sent();
+      } catch (error) {
+        if (!(error instanceof CodexHistoryRejection)) {
+          throw error;
+        }
+        // Its accepted expanded text stays; a later prompt may still free enough room.
+        this.sentRejection ??= error;
+        continue;
+      }
+      const saved = responseItemBytes(this.items[expanded.index]!) - responseItemBytes(replacement);
+      if (saved > 0) {
+        this.items[expanded.index] = replacement;
+        this.bytes -= saved;
+      }
+    }
   }
 
   finish(): void {
