@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { AgentMessage } from "openclaw/plugin-sdk/agent-harness-runtime";
 import { expect, it } from "vitest";
 import { CodexHistoryRejection } from "./history-rejection.js";
@@ -145,4 +146,33 @@ it("omits a valid oversized tool exchange and retains the complete nearest suffi
     { type: "function_call_output", call_id: "current-call", output: "Verified." },
   ]);
   expect(history).toEqual(before);
+});
+
+const longCallId = `call_prior|${"x".repeat(430)}`;
+const shortCallId = `call_${createHash("sha256").update(longCallId).digest("hex").slice(0, 59)}`;
+
+it("projects a prior tool call whose joined ID is longer than 256 characters", () => {
+  const result = project(exchange("prior", longCallId));
+
+  expect(result).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ type: "function_call", call_id: shortCallId }),
+      expect.objectContaining({ type: "function_call_output", call_id: shortCallId }),
+    ]),
+  );
+});
+
+it("still rejects a prior tool call with a blank ID", () => {
+  expect(() => project(exchange("prior", " "))).toThrow(
+    new CodexHistoryRejection("invalid_content"),
+  );
+});
+
+it("projects the settled turn when a prior tool call never got a result", () => {
+  const prior = [
+    ...exchange("prior", "unanswered-call").slice(0, 2),
+    ...exchange("later", "later-call"),
+  ];
+
+  expect(() => project(prior)).not.toThrow();
 });

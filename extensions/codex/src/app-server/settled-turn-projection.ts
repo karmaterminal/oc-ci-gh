@@ -28,7 +28,8 @@ function responseItemBytes(item: JsonValue): number {
 
 function requireCallId(value: unknown): string {
   const callId = normalizeOptionalString(value);
-  if (!callId || callId.length > 256) {
+  // Stored ids can join two provider ids; responsesCallId shortens long ones.
+  if (!callId) {
     throw new CodexHistoryRejection("invalid_content");
   }
   return callId;
